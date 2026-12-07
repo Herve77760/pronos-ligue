@@ -3096,7 +3096,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.28";
+const APP_VERSION = "v8.557.29";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -6141,7 +6141,7 @@ const EN={
   "Pour être prévenu quand c'est à toi de jouer (onglet ouvert).":"To be notified when it's your turn (tab open).",
   // Écran de permission notifications push natif (v8.431, Lot Mobile 2)
   "Ne rate aucune action Tactizo":"Don't miss any Tactizo action",
-  "Active les notifications pour être prévenu quand tes pronostics ou enchères t'attendent et quand tes résultats sont disponibles.":"Turn on notifications to be alerted when your picks or auctions are waiting and when your results are available.",
+  "Active les notifications pour être prévenu au coup d'envoi de tes matchs, dès que tes résultats sont connus et quand tes pronostics ou enchères t'attendent.":"Turn on notifications to be alerted when your matches kick off, as soon as your results are in, and when your picks or auctions are waiting.",
   "Activer les notifications":"Enable notifications",
   "Ouvrir les réglages":"Open settings",
   "Ouvrir →":"Open →", "Salon · inscriptions ouvertes":"Lobby · sign-ups open", "Vote du gage":"Forfeit vote", 
@@ -11851,6 +11851,25 @@ async function maybeShowPushPrompt(trigger){
   try{ localStorage.setItem(seenKey,"1"); }catch(e){}
   pushPromptModal(decision==="settings");
 }
+/* ⟦PUSH-CONNEXION⟧ 07/12 (Hervé) — 3ᵉ occasion : la CONNEXION (compte existant sur ce téléphone, joueur Rush seulement…).
+   Une seule fois par téléphone ; jamais si l'écran a déjà été montré à l'inscription ou à la 1ʳᵉ ligue ici. Attend un écran
+   principal libre (pas de fenêtre ouverte, pas de tutoriel) : essais toutes les 2 s pendant 2 min, puis abandon jusqu'au lancement suivant. */
+let pushConnexionLance=false;
+const PUSH_CONNEXION_VUES=["accueil","home","leagues","rush","profil","stats","palmares","shop"];
+function pushConnexionDejaVu(){ try{ return ["signup","firstleague","connexion"].some(k=>!!localStorage.getItem("pl_pushprompt_"+k)); }catch(e){ return true; } }
+function pushPromptConnexion(){
+  if(pushConnexionLance || !capNatif() || !pushPlugin()) return; pushConnexionLance=true;
+  if(pushConnexionDejaVu()) return;
+  let essais=0;
+  const tenter=()=>{
+    essais++;
+    if(!AUTH || !AUTH.name || pushConnexionDejaVu()) return;
+    const libre=PUSH_CONNEXION_VUES.indexOf(S.view)>=0 && !document.getElementById("cardModal") && !document.querySelector(".modal");
+    if(!libre){ if(essais<60) setTimeout(tenter, 2000); return; }
+    maybeShowPushPrompt("connexion");
+  };
+  setTimeout(tenter, 2500);
+}
 function pushPromptModal(denied){
   // `denied` = l'OS a déjà refusé une fois et ne repropose plus sa propre popup (comportement
   // standard iOS/Android) → seul un aller aux réglages système peut encore débloquer.
@@ -11858,7 +11877,7 @@ function pushPromptModal(denied){
     ? `<button class="btn" style="margin-top:16px" onclick="closeCardInfo();openNotifSettings()">${t("Ouvrir les réglages")}</button>`
     : `<button class="btn" style="margin-top:16px" onclick="closeCardInfo();grantPushPermission()">${t("Activer les notifications")}</button>`;
   infoModal("🔔", t("Ne rate aucune action Tactizo"),
-    `<div class="mini muted" style="text-align:center;line-height:1.55">${t("Active les notifications pour être prévenu quand tes pronostics ou enchères t'attendent et quand tes résultats sont disponibles.")}</div>${cta}`, true);
+    `<div class="mini muted" style="text-align:center;line-height:1.55">${t("Active les notifications pour être prévenu au coup d'envoi de tes matchs, dès que tes résultats sont connus et quand tes pronostics ou enchères t'attendent.")}</div>${cta}`, true);
 }
 async function grantPushPermission(){
   const P=pushPlugin(); if(!P) return;
@@ -25467,7 +25486,7 @@ function render(){
   // le seul endroit garanti rappelé dès qu'AUTH devient exploitable, quel que soit le chemin
   // (boot(), login, signup, retour OAuth). `pushSetupDone` évite tout double enregistrement des
   // listeners si render() est rappelé plusieurs fois dans la même session.
-  if(AUTH && AUTH.name){ syncNotifPrefs(); setupPushNotifications(); syncPushRegistrationIfGranted(); }
+  if(AUTH && AUTH.name){ syncNotifPrefs(); setupPushNotifications(); syncPushRegistrationIfGranted(); pushPromptConnexion(); }   // ⟦PUSH-CONNEXION⟧
   // ⚠️ v8.399 — DÉCLENCHEMENT AUTOMATIQUE DU TUTORIEL V2, nouveaux comptes seulement, posé ICI
   // plutôt qu'à chaque point d'entrée post-connexion (login/signup/choosePseudo/boot : fragile,
   // plusieurs chemins, facile à en oublier un). `render()` est le seul endroit garanti d'être
