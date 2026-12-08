@@ -3096,7 +3096,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.30";
+const APP_VERSION = "v8.557.31";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -25155,6 +25155,135 @@ async function showPromoRedeemers(code){
     infoModal("🎟️", "Utilisations — "+code, body);
   }catch(e){ showErr(t("Erreur : ")+e.message); }
 }
+/* ⟦ADMIN-POCHE⟧ début — 08/12/2026 (Hervé : « je ne vois rien sur Rush », écran allégé ; tools/patch-admin-poche.py).
+   « Admin de poche » : l'essentiel du jour + le Rush ; tout le reste vit sur le site admin (admin.tactizo.com).
+   Lectures = les MÊMES fonctions serveur que le Dashboard du site (admin_bo_*), réservées à l'admin connecté.
+   Chaque lecture est indépendante : une qui échoue n'efface jamais les autres. */
+const ADMP={ auj:null, rush:null, encours:{} };
+const ADMP_SITE="https://admin.tactizo.com/";
+const ADMP_ODDS_DIRECT=6000, ADMP_ODDS_COTES=3000;
+async function admpRpc(nom,args){ try{ return await q(db.rpc(nom,args||{})); }catch(e){ return null; } }
+async function admpCharger(k,force){
+  if(ADMP.encours[k]) return; if(ADMP[k] && !force) return;
+  ADMP.encours[k]=true;
+  try{
+    if(k==="auj"){
+      const [health, act7, rs7, ech, att, achats, ins1]=await Promise.all([
+        admpRpc("admin_bo_health"), admpRpc("admin_bo_usage_summary",{p_period:"7d"}), admpRpc("admin_bo_rush_sante",{p_jours:7}),
+        admpRpc("admin_bo_echeances_alertes"), admpRpc("admin_resultats_en_attente"), admpRpc("admin_bo_derniers_achats",{p_limite:3}),
+        admpRpc("admin_bo_nouveaux_inscrits",{p_jours:1})]);
+      ADMP.auj={ health, act7, rs7, ech:ech||[], att:att||[], achats, ins1, at:Date.now() };
+    } else if(k==="rush"){
+      const [r1, r7]=await Promise.all([ admpRpc("admin_bo_rush_sante",{p_jours:1}), admpRpc("admin_bo_rush_sante",{p_jours:7}) ]);
+      ADMP.rush={ r1, r7, at:Date.now() };
+    }
+  } finally { ADMP.encours[k]=false; }
+  if(S.view==="admin") render();
+}
+function admpAlertes(d){
+  const out=[]; if(!d) return out;
+  (d.ech||[]).forEach(e=>out.push({r:e.jours<0, t: e.jours<0 ? `Échéance dépassée : ${e.libelle}` : `Échéance dans ${e.jours} j : ${e.libelle}`}));
+  const h=d.health;
+  if(h){
+    ((h.jeu&&h.jeu.ligues_bloquees)||[]).forEach(l=>out.push({r:true, t:`Ligue ${l.code} bloquée (verrou > 15 min)`}));
+    ((h.jeu&&h.jeu.running_sans_progression)||[]).forEach(l=>out.push({r:false, t:`Ligue ${l.code} sans progression depuis 7 j`}));
+    const m=h.matchs||{};
+    if(m.duels_sans_fixtures_en_retard>0) out.push({r:false, t:`${m.duels_sans_fixtures_en_retard} duel(s) Ligues sans matchs après l'échéance`});
+    if(m.ligues_actives_sans_day_started_at>0) out.push({r:false, t:`${m.ligues_actives_sans_day_started_at} ligue(s) active(s) sans date de départ`});
+    const qd=(h.api&&h.api.quota_dernier_releve)||{};
+    if(qd.remaining!=null && qd.remaining<ADMP_ODDS_COTES) out.push({r:true, t:`Crédits API très bas (${qd.remaining}) : nouvelles cotes coupées`});
+    else if(qd.remaining!=null && qd.remaining<ADMP_ODDS_DIRECT) out.push({r:false, t:`Crédits API bas (${qd.remaining}) : direct coupé`});
+    const crons=((h.technique&&h.technique.crons)||[]).filter(c=>c.dernier_statut && c.dernier_statut!=="succeeded");
+    if(crons.length) out.push({r:true, t:`${crons.length} tâche(s) automatique(s) en échec`});
+    const it=h.integrite||{}; const err=(it.bet_log_erreurs_24h_non_resolues!=null)?it.bet_log_erreurs_24h_non_resolues:it.bet_log_erreurs_24h;
+    if(err>0) out.push({r:false, t:`${err} erreur(s) de pari non résolue(s) (24 h)`});
+  }
+  const rs=d.rs7;
+  if(rs && rs.resultats_en_retard>0) out.push({r:false, t:`Rush : ${rs.resultats_en_retard} rencontre(s) pas réglée(s) 8 h après le début`});
+  if(rs && rs.catalogue_reel===0) out.push({r:false, t:"Rush : aucune rencontre Réel ouverte"});
+  if((d.att||[]).length) out.push({r:false, t:`${d.att.length} résultat(s) à saisir (site admin › Dashboard)`});
+  return out;
+}
+function admpOpt(k){ if(k==="premium") return "⭐ Tactizo Premium"; return String(k||"?").split("+").map(o=>(typeof OPT_LABELS!=="undefined"&&OPT_LABELS[o])||o).join(" + "); }
+function admpLigne(lib,val,clic){ return `<div class="box row"${clic?` style="cursor:pointer" onclick="${clic}"`:""}><span class="muted">${lib}</span><b class="num${clic?" clik":""}">${val==null?"—":val}${clic?" ›":""}</b></div>`; }
+function admpRelu(d,k){ return `<div class="row mini muted" style="justify-content:space-between;margin-top:6px"><span>Relu ${fmtWhen(d.at)}</span><button class="btn ghost sm" style="flex:0 0 auto" onclick="admpCharger('${k}',true)">🔄 Relire</button></div>`; }
+function admpResumeAuj(){
+  const d=ADMP.auj; if(!d) return ADMP.encours.auj?"…":"";
+  const al=admpAlertes(d); return al.length ? (al.some(a=>a.r)?"🔴 ":"🟠 ")+al.length+" alerte"+(al.length>1?"s":"") : "🟢 RAS";
+}
+function admpCorpsAuj(){
+  const d=ADMP.auj; if(!d) return `<div class="mini muted">Chargement…</div>`;
+  const al=admpAlertes(d), a7=d.act7||{}, rs=d.rs7||{};
+  const alertes = al.length
+    ? `<div class="box">${al.map(x=>`<div class="mini" style="margin:4px 0">${x.r?"🔴":"🟠"} ${esc(x.t)}</div>`).join("")}</div>`
+    : `<div class="box mini">🟢 Rien à traiter</div>`;
+  const achats = Array.isArray(d.achats)
+    ? (d.achats.length ? `<div class="box"><div class="mini muted" style="margin-bottom:6px">🛒 Derniers achats</div>${d.achats.map(x=>`<div class="row mini" style="margin:4px 0;gap:8px"><span style="min-width:0">${esc(x.pseudo||"?")} · ${esc(admpOpt(x.opt))}${x.rembourse?' <span class="red">(remboursé)</span>':""}</span><span class="muted" style="flex:0 0 auto">${fmtWhen(new Date(x.quand).getTime())}</span></div>`).join("")}</div>`
+                        : `<div class="box mini muted">🛒 Aucun achat pour l'instant</div>`)
+    : "";
+  return `${alertes}
+    <div class="mini muted" style="margin:10px 0 4px">7 derniers jours</div>
+    ${admpLigne("🆕 Nouveaux comptes", (d.ins1?d.ins1.length:"—")+" aujourd'hui · "+(a7.nouveaux_comptes==null?"—":a7.nouveaux_comptes)+" en 7 j", "admpVoirInscrits(7)")}
+    ${admpLigne("📱 Comptes ayant ouvert l'appli", a7.utilisateurs_actifs)}
+    ${admpLigne("⚡ Joueurs Rush", rs.actifs, "admpVoirJoueursRush(7)")}
+    ${admpLigne("🏆 Joueurs Ligues", a7.joueurs_actifs)}
+    ${achats}
+    ${admpRelu(d,"auj")}`;
+}
+function admpResumeRush(){
+  const d=ADMP.rush; if(!d) return ADMP.encours.rush?"…":"";
+  const r=d.r7||{}; return (r.actifs==null?"—":r.actifs)+" joueurs (7 j)";
+}
+function admpCorpsRush(){
+  const d=ADMP.rush; if(!d) return `<div class="mini muted">Chargement…</div>`;
+  const r1=d.r1||{}, r7=d.r7||{};
+  const etat = r7.catalogue_reel===0 ? `<div class="box mini" style="border-color:var(--gold)">⚠️ Aucune rencontre Réel ouverte</div>`
+    : (r7.resultats_en_retard>0 ? `<div class="box mini" style="border-color:var(--gold)">⚠️ ${r7.resultats_en_retard} rencontre(s) pas réglée(s) 8 h après le début — neutralisation sur le site admin</div>` : "");
+  return `${etat}
+    ${admpLigne("🎯 Rencontres Réel ouvertes", r7.catalogue_reel)}
+    ${r7.prochaine_reel?admpLigne("⏱ Prochaine", fmtWhen(new Date(r7.prochaine_reel).getTime())):""}
+    ${admpLigne("🔴 Paris Réel en cours", (r7.en_cours==null?"—":r7.en_cours)+" · "+(r7.joueurs_en_cours==null?"—":r7.joueurs_en_cours)+" joueur(s)")}
+    <div class="box" style="padding:4px 10px"><table>
+      <tr><th></th><th style="text-align:right">Aujourd'hui</th><th style="text-align:right">7 jours</th></tr>
+      <tr><td class="mini">Joueurs</td><td class="num">${r1.actifs==null?"—":r1.actifs}</td><td class="num clik" onclick="admpVoirJoueursRush(7)">${r7.actifs==null?"—":r7.actifs} ›</td></tr>
+      <tr><td class="mini">Duels Réel</td><td class="num">${r1.duels_reel==null?"—":r1.duels_reel}</td><td class="num">${r7.duels_reel==null?"—":r7.duels_reel}</td></tr>
+      <tr><td class="mini">Duels Fictif</td><td class="num">${r1.duels_fictif==null?"—":r1.duels_fictif}</td><td class="num">${r7.duels_fictif==null?"—":r7.duels_fictif}</td></tr>
+      <tr><td class="mini"><b>Total duels</b></td><td class="num"><b>${(r1.duels_reel||0)+(r1.duels_fictif||0)}</b></td><td class="num"><b>${(r7.duels_reel||0)+(r7.duels_fictif||0)}</b></td></tr>
+    </table></div>
+    ${r7.dernier_ajout?`<div class="mini muted" style="margin-top:6px">Dernier ajout au catalogue : ${fmtWhen(new Date(r7.dernier_ajout).getTime())}</div>`:""}
+    ${admpRelu(d,"rush")}`;
+}
+async function admpVoirJoueursRush(j){
+  infoModal("⚡", "Joueurs Rush — "+j+" j", `<div class="mini muted">Chargement…</div>`);
+  const l=await admpRpc("admin_bo_rush_joueurs_periode",{p_jours:j});
+  const div=n=>n===1?"Élite":(n?"D"+n:"—");
+  const corps = !Array.isArray(l) ? `<div class="mini muted">Liste indisponible.</div>`
+    : (!l.length ? `<div class="mini muted">Personne sur cette période.</div>`
+    : `<div class="mini muted" style="text-align:left;margin-bottom:6px">${l.length} joueur(s) · Réel / Fictif</div>`
+      + l.map(x=>`<div class="row mini" style="text-align:left;padding:5px 0;border-top:1px solid var(--border);gap:8px"><span style="min-width:0">${esc(x.pseudo||"?")} <span class="muted">${div(x.division)}</span></span><b style="flex:0 0 auto">${x.reel||0} / ${x.fictif||0}</b></div>`).join(""));
+  infoModal("⚡", "Joueurs Rush — "+j+" j", corps);
+}
+async function admpVoirInscrits(j){
+  infoModal("🆕", "Nouveaux comptes — "+j+" j", `<div class="mini muted">Chargement…</div>`);
+  const l=await admpRpc("admin_bo_nouveaux_inscrits",{p_jours:j});
+  const via={email:"e-mail", apple:"Apple", google:"Google"};
+  const corps = !Array.isArray(l) ? `<div class="mini muted">Liste indisponible.</div>`
+    : (!l.length ? `<div class="mini muted">Personne sur cette période.</div>`
+    : `<div class="mini muted" style="text-align:left;margin-bottom:6px">${l.length} compte(s)</div>`
+      + l.map(x=>`<div class="row mini" style="text-align:left;padding:5px 0;border-top:1px solid var(--border);gap:8px"><span style="min-width:0">${esc(x.pseudo||"?")} <span class="muted">${esc(via[x.via]||x.via||"")}${x.appli?" · 📱":""}</span></span><span class="muted" style="flex:0 0 auto">${fmtWhen(new Date(x.cree_le).getTime())}</span></div>`).join(""));
+  infoModal("🆕", "Nouveaux comptes — "+j+" j", corps);
+}
+const admpToggleOrigine = toggleAdm;
+toggleAdm = function(k){ const r=admpToggleOrigine.apply(this, arguments); if(admOpen==="auj"||admOpen==="rush") admpCharger(admOpen); return r; };
+const admpOpenOrigine = openAdmin;
+openAdmin = async function(){
+  if(!(AUTH&&AUTH.id===ADMIN_ID)) return admpOpenOrigine.apply(this, arguments);
+  ADMP.auj=null; ADMP.rush=null; admpCharger("auj");
+  const r=await admpOpenOrigine.apply(this, arguments);
+  if(!admOpen){ admOpen="auj"; render(); }
+  return r;
+};
+/* ⟦ADMIN-POCHE⟧ fin */
 function viewAdmin(){
   const back=(typeof rushOngletActif==="function"&&rushOngletActif())?`<button class="btn ghost sm" onclick="goAccueil()">← ${t("Retour aux ligues")}</button>`:`<button class="btn ghost sm" onclick="S.view='leagues';render()">← Mes ligues</button>`;
   if(!(AUTH&&AUTH.id===ADMIN_ID)) return back+`<div class="box">Accès réservé à l'administrateur.</div>`;
@@ -25399,22 +25528,17 @@ function viewAdmin(){
   // décorative `groupe()` changent. `sec()`/`toggleAdm()`/`admOpen` ne dépendent d'aucun ordre —
   // chaque chapitre s'ouvre/se ferme indépendamment de sa position dans le HTML.
   const groupe=titre=>`<div class="mini muted" style="margin:18px 0 4px;text-transform:uppercase;letter-spacing:.04em">${titre}</div>`;
+  // ⟦ADMIN-POCHE⟧ 08/12 — écran allégé : Aujourd'hui + Rush + Ligues + API + Configuration ; le reste sur le site admin.
   return `${back}
-    <div class="box"><h2 style="margin-top:0">🛠 Tableau de bord admin</h2>
-      <div class="mini muted">Touche un chapitre pour l'ouvrir. Un seul à la fois.</div></div>
-    ${groupe("Joueurs")}
-    ${sec("comptes","👤 Gestion des comptes", (adminUsers?adminUsers.length+" comptes":"non chargés"), cComptes)}
-    ${groupe("Ligues & gameplay")}
+    <div class="box"><h2 style="margin-top:0">🛠 Admin</h2>
+      <button class="btn ghost" onclick="ouvrirLien(ADMP_SITE)">🖥 Ouvrir le site admin</button>
+      <div class="mini muted" style="margin-top:6px">Comptes, achats, codes promo, Points : sur le site.</div></div>
+    ${sec("auj","📅 Aujourd'hui", admpResumeAuj(), admpCorpsAuj())}
+    ${groupe("Jeu")}
+    ${sec("rush","⚡ Rush", admpResumeRush(), admpCorpsRush())}
     ${sec("ligues","🏆 Ligues", (a.leagues+" au total"+(nbDort?" · "+nbDort+" à l'arrêt":"")), cLigues)}
-    ${sec("activiteUsage","📈 Activité & usage", a.totalBets+" paris", cActiviteUsage)}
-    ${sec("jeu","🃏 Bonus, gages & récompenses", a.cardsPlayed+" bonus", cJeu)}
-    ${groupe("Monétisation")}
-    ${sec("stats","💳 Comptes & abonnements", (adminStats?adminStats.total_accounts+" comptes · "+adminStats.entitlements_actifs+" options actives":"non chargés"), cStats)}
-    ${sec("promo","🎟️ Codes promo", (adminPromo?adminPromo.length+" code"+(adminPromo.length>1?'s':''):"non chargés"), cPromo)}
-    ${sec("ptsadj","🪙 Ajuster les Points d'un joueur", "outil de test", cAjustPoints)}
-    ${groupe("Notifications / Technique")}
+    ${groupe("Technique")}
     ${sec("api","📡 Crédits API", quotaTxt, cApi)}
-    ${groupe("Configuration")}
     ${sec("config","⚙️ Phase de test / Maintenance / Version minimale", (adminConfig&&!adminConfig.error?adminConfig.filter(r=>r.actif).length+" actif(s)":"non chargée"), cConfig)}
     ${sec("moi","🔑 Mon compte admin", "", cMoi)}`;
 }
