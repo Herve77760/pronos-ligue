@@ -3096,7 +3096,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.29";
+const APP_VERSION = "v8.557.30";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -28758,12 +28758,11 @@ showPointsTactizoInfo = async function(){
     const droite = m.reason==='parrainage_actif' ? statutLabel(m.status) : (m.created_at?new Date(m.created_at).toLocaleDateString(lang==='en'?'en-GB':'fr-FR'):'');
     return `<div class="row" style="justify-content:space-between;gap:8px;padding:3px 0"><span style="min-width:0">${lib}${droite?` · <span class="muted">${droite}</span>`:""}</span><b style="flex-shrink:0;white-space:nowrap">${signe}${montant} pts</b></div>`;
   };
-  const inviter = nvLigueAInviter()
-    ? `<button class="btn" id="nvPtsInviter" onclick="nvInviterAmi()">🔗 ${t("Inviter un ami")}</button>`
-    : `<button class="btn" id="nvPtsCreer" onclick="closeCardInfo();openCreate()">➕ ${t("Créer une ligue")}</button>`;
+  const inviter = `<button class="btn" id="nvPtsInviter" onclick="parrOuvrir()">🎁 ${t("Inviter un ami")}</button>`;   // ⟦PARRAINAGE-LIEN⟧
   const regles=[
-    t("Un nouveau joueur rejoint <b>sa 1re ligue chez toi</b> et valide ses <b>1ers pronos</b> : +10 pts."),
-    t("Le parrain = le créateur de cette 1re ligue. Définitif."),
+    t("Un ami s'inscrit avec <b>ton code de parrainage</b> (ou rejoint <b>sa 1re ligue chez toi</b>) et fait son <b>1er pari réel</b> : +10 pts."),
+    t("1er pari réel = 1er prono validé dans une ligue en matchs réels, ou 1er duel Rush Réel. Rush Fictif et matchs simulés ne comptent pas."),
+    t("Un seul parrain par joueur : le premier des deux (code ou ligue). Définitif."),
     t("Chaque gain reste <b>7 jours en validation</b>, puis devient disponible."),
     t("Utilisables sur les options à l'unité, <b>pas sur Premium</b>. Tout en points ou tout en argent, jamais les deux."),
     t("Une option payée en points dure <b>365 jours</b>, comme en argent."),
@@ -28772,7 +28771,7 @@ showPointsTactizoInfo = async function(){
     "⚠️ "+t("Points issus de comptes artificiels ou frauduleux : suspendus ou annulés.")];
   infoModal("🪙", t("Mes Points Tactizo"),
     `<div class="nv-pts-solde" id="nvPtsSolde"><b>${nvPts(dispo)}</b>${val>0?`<span>${t("{a} en validation",{a:val})}</span>`:""}</div>
-     <div class="nv-pts-gain" id="nvPtsGain">${t("Un ami joue chez toi : +10 pts")}</div>
+     <div class="nv-pts-gain" id="nvPtsGain">${t("Un ami parrainé fait son 1er pari réel : +10 pts")}</div>
      ${inviter}
      ${hist.length?`<details class="nv-pli" id="nvPtsHistorique"><summary>${t("Historique")} ›</summary><div class="mini" style="margin-top:6px">${hist.map(ligne).join("")}</div></details>`:""}
      <details class="nv-pli" id="nvPtsRegles"><summary>ⓘ ${t("Comment ça marche")}</summary><ol>${regles.map(x=>`<li>${x}</li>`).join("")}</ol></details>`);
@@ -29145,6 +29144,7 @@ function brancherRetourOAuthNatif(){
     if(url.indexOf("com.tactizo.app://join")===0){
       try{
         const qs=url.split("?")[1]||""; const code=(new URLSearchParams(qs).get("code")||"").toUpperCase().trim();
+        try{ const pp=new URLSearchParams(qs).get("p"); if(pp) parrNoter(pp); }catch(e){}   // ⟦PARRAINAGE-LIEN⟧
         if(code && code.length===CODE_LEN){
           pendingJoinCode=code; try{ localStorage.setItem("pl_pending_join_code",code); }catch(e){}
           if(!maybeConsumePendingJoinCode()) render();   // AUTH pas encore prêt : re-consommé depuis boot()/doChoosePseudo()
@@ -29211,6 +29211,130 @@ db.auth.onAuthStateChange((event,session)=>{
     try{ Promise.resolve(q(db.from("bet_log").insert({player_id:session.user.id,kind:"auth_"+event}))).catch(()=>{}); }catch(e){}
   }
 });
+/* ⟦PARRAINAGE-LIEN⟧ début — 08/12/2026 (Hervé, règles du 04/12 ; tools/patch-parrainage-lien.py). Code de parrainage personnel
+   (fabriqué par le serveur à partir du pseudo), lien tactizo.com/ouvrir.html?p=CODE, champ facultatif à l'inscription, « 🎁 Inviter
+   un ami » (Profil + Points). Le SERVEUR décide de tout (mon_code_parrain, enregistrer_parrain, validation au 1er pari réel). */
+const PARR={ code:null, saisi:null, envoye:false };
+function parrNormaliser(c){ return String(c==null?"":c).toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,10); }
+function parrAttente(){ try{ return parrNormaliser(localStorage.getItem("pl_parrain_code")); }catch(e){ return ""; } }
+function parrNoter(c){ const v=parrNormaliser(c); if(v.length<3) return; try{ localStorage.setItem("pl_parrain_code", v); }catch(e){} }
+function parrOublier(){ try{ localStorage.removeItem("pl_parrain_code"); }catch(e){} }
+function parrLien(c){ return "https://tactizo.com/ouvrir.html?p="+encodeURIComponent(c); }
+function parrTexte(c){ return t("Rejoins-moi sur Tactizo ⚽ ! Télécharge l'appli : {a}\nMon code de parrainage : {b}",{a:parrLien(c),b:c}); }
+// 1. Le lien : ?p=CODE noté AVANT la capture du code de ligue (qui efface l'adresse quand ?c= est présent).
+const parrCaptureOrigine = capturePendingJoinCode;
+capturePendingJoinCode = function(){
+  try{ const qs=new URLSearchParams(location.search), p=qs.get("p");
+    if(p!=null){ parrNoter(p); qs.delete("p"); const rest=qs.toString();
+      try{ history.replaceState(null,"",location.pathname+(rest?"?"+rest:"")+(location.hash||"")); }catch(e){} } }catch(e){}
+  return parrCaptureOrigine.apply(this, arguments);
+};
+// Confirmation d'adresse (web) : le lien du mail garde le code de parrainage, même ouvert dans un autre navigateur.
+const parrRedirOrigine = p4RedirectionInscription;
+p4RedirectionInscription = function(){
+  const r=parrRedirOrigine.apply(this, arguments)||{};
+  try{ const p=parrAttente(); if(!p || (typeof estNatif==="function" && estNatif())) return r;
+    const base=r.emailRedirectTo || (location.origin+location.pathname);
+    return Object.assign({}, r, { emailRedirectTo: base+(base.indexOf("?")>=0?"&":"?")+"p="+encodeURIComponent(p) }); }catch(e){ return r; }
+};
+// 2. Écran du pseudo : champ « Code de parrainage (facultatif) », prérempli si un lien a été suivi.
+const parrVueOrigine = viewChoosePseudo;
+viewChoosePseudo = function(){
+  let h=parrVueOrigine.apply(this, arguments);
+  try{ const a='<div class="box clik" id="cpAge18"';
+    if(h.indexOf(a)>=0) h=h.replace(a, `<div class="a2-field" id="cpParrFld">
+        <label>${t("Code de parrainage (facultatif)")}</label>
+        <input id="cpParr" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="${t("Ex. : HERVE7")}" value="${esc(PARR.saisi!=null?PARR.saisi:parrAttente())}" oninput="this.value=parrNormaliser(this.value)">
+      </div>
+      `+a); }catch(e){}
+  return h;
+};
+async function parrEnvoyer(){
+  const code=PARR.saisi||"";
+  if(PARR.envoye || !code || !AUTH || !AUTH.name) return;
+  PARR.envoye=true;
+  let r=null;
+  try{ r=await q(db.rpc("enregistrer_parrain",{p_code:code})); }catch(e){ PARR.envoye=false; return; }   // réseau : retenté au prochain passage
+  parrOublier(); PARR.saisi=null;
+  if(r && r.ok===true) toast("🎁 "+t("Parrainage enregistré : {a} sera récompensé dès ton premier pari réel.",{a:r.parrain||""}));
+  else if(r && r.raison==="code_inconnu") toast(t("Code de parrainage inconnu : inscription faite, sans parrain."));
+  else if(r && r.raison==="soi_meme") toast(t("Tu ne peux pas utiliser ton propre code de parrainage."));
+}
+const parrPseudoOrigine = doChoosePseudo;
+doChoosePseudo = async function(){
+  try{ const el=document.getElementById("cpParr"); if(el) PARR.saisi=parrNormaliser(el.value); }catch(e){}
+  const r=await parrPseudoOrigine.apply(this, arguments);
+  parrEnvoyer();
+  return r;
+};
+// Envoyé dès que le pseudo existe : doChoosePseudo() appelle maybeConsumePendingJoinCode() juste après AUTH.name, AVANT de
+// rejoindre la ligue d'une invitation — le code saisi part donc en premier (« le premier des deux gagne »).
+const parrConsoOrigine = maybeConsumePendingJoinCode;
+maybeConsumePendingJoinCode = function(){ parrEnvoyer(); return parrConsoOrigine.apply(this, arguments); };
+// 3. « 🎁 Inviter un ami » : code en grand, Partager mon lien, Copier le lien.
+async function parrOuvrir(){
+  if(!AUTH) return;
+  let code=PARR.code;
+  if(!code){ try{ const r=await q(db.rpc("mon_code_parrain")); if(typeof r==="string" && r) code=PARR.code=r; }catch(e){} }
+  if(!code){ infoWin(t("Code de parrainage indisponible pour le moment. Réessaie dans un instant."),"⚠️"); return; }
+  infoModal("🎁", t("Inviter un ami"),
+    `<div class="mini" style="line-height:1.6;text-align:left">${t("Partage ton lien. Ton ami saisit ton code à l'inscription ; dès son <b>1er pari réel</b> (Ligue ou Rush Réel), tu gagnes <b>10 Points Tactizo</b>.")}</div>
+     <div id="parrCode" style="font-size:28px;font-weight:900;letter-spacing:3px;text-align:center;margin:14px 0 2px">${esc(code)}</div>
+     <div class="mini muted" style="text-align:center;margin-bottom:12px">${t("Ton code de parrainage")}</div>
+     <button class="btn" id="parrPartager" onclick="parrPartager()">📤 ${t("Partager mon lien")}</button>
+     <button class="btn ghost" id="parrCopier" style="margin-top:8px" onclick="parrCopier()">🔗 ${t("Copier le lien")}</button>`);
+}
+async function parrPartager(){
+  const c=PARR.code; if(!c) return;
+  if(navigator.share){ try{ await navigator.share({ title:t("Rejoins-moi sur Tactizo !"), text:parrTexte(c) }); return; }catch(e){ if(e && e.name==="AbortError") return; } }
+  parrCopier();
+}
+function parrCopier(){ const c=PARR.code; if(!c) return; try{ navigator.clipboard && navigator.clipboard.writeText(parrTexte(c)); }catch(e){} toast(t("Lien de parrainage copié")); }
+const parrProfilOrigine = viewProfil;
+viewProfil = function(){
+  let h=parrProfilOrigine.apply(this, arguments);
+  // Carte « Boutique et Points » : ligne « 🎁 Inviter un ami » juste sous « 🪙 Points Tactizo ».
+  try{ const a=h.indexOf('<div class="a2-menu-row" style="cursor:pointer" onclick="showPointsTactizoInfo()">');
+    const ch='<svg class="a2-menu-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>';
+    const b=a<0?-1:h.indexOf(ch,a), c=b<0?-1:h.indexOf("</div>",b+ch.length);
+    if(c>=0 && h.indexOf('id="parrProfil"')<0) h=h.slice(0,c+6)+`
+      <div class="a2-menu-row" id="parrProfil" style="cursor:pointer" onclick="parrOuvrir()">
+        <span class="a2-menu-ic">🎁</span><span class="a2-menu-text"><span class="a2-menu-label">${t("Inviter un ami")}</span><span class="a2-menu-sub">${t("10 Points par ami qui joue")}</span></span>
+        <svg class="a2-menu-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+      </div>`+h.slice(c+6); }catch(e){}
+  return h;
+};
+// 4. « ⚡ Rush illimité » payable en Points (499, comme tml_prix_points côté serveur).
+POINTS_PRICES.rushillimite = 499;
+const parrRushFicheOrigine = showPremiumInfo;
+showPremiumInfo = function(key){
+  const r=parrRushFicheOrigine.apply(this, arguments);
+  try{ if(key==="rushillimite" && AUTH && !document.getElementById("parrPtsRush")){
+    const E=rqlFicheEtat(), v=document.getElementById("rqlVoirPremium");
+    if(v && !E.prem && !E.owned) v.insertAdjacentHTML("beforebegin", iosPointsSpendBlocked()
+      ? `<div class="mini muted" id="parrPtsRush" style="text-align:left;margin-top:8px">🪙 ${t("Paiement en Points momentanément indisponible sur iOS.")}</div>`
+      : `<button class="btn ghost" id="parrPtsRush" style="margin-top:8px" onclick="spendPoints('rushillimite')">🪙 ${t("Payer en Points ({a})",{a:POINTS_PRICES.rushillimite})}</button>`);
+  } }catch(e){}
+  return r;
+};
+Object.assign(EN, {
+  "Code de parrainage (facultatif)":"Referral code (optional)", "Ex. : HERVE7":"E.g. HERVE7",
+  "Parrainage enregistré : {a} sera récompensé dès ton premier pari réel.":"Referral saved: {a} will be rewarded as soon as you place your first real bet.",
+  "Code de parrainage inconnu : inscription faite, sans parrain.":"Unknown referral code: you're signed up, without a referrer.",
+  "Tu ne peux pas utiliser ton propre code de parrainage.":"You can't use your own referral code.",
+  "Code de parrainage indisponible pour le moment. Réessaie dans un instant.":"Referral code unavailable right now. Try again in a moment.",
+  "Inviter un ami":"Invite a friend", "10 Points par ami qui joue":"10 Points per friend who plays",
+  "Partage ton lien. Ton ami saisit ton code à l'inscription ; dès son <b>1er pari réel</b> (Ligue ou Rush Réel), tu gagnes <b>10 Points Tactizo</b>.":"Share your link. Your friend enters your code when signing up; as soon as they place their <b>1st real bet</b> (League or Real Rush), you earn <b>10 Tactizo Points</b>.",
+  "Ton code de parrainage":"Your referral code", "Partager mon lien":"Share my link", "Copier le lien":"Copy the link",
+  "Lien de parrainage copié":"Referral link copied", "Rejoins-moi sur Tactizo !":"Join me on Tactizo!",
+  "Rejoins-moi sur Tactizo ⚽ ! Télécharge l'appli : {a}\nMon code de parrainage : {b}":"Join me on Tactizo ⚽! Get the app: {a}\nMy referral code: {b}",
+  "Un ami s'inscrit avec <b>ton code de parrainage</b> (ou rejoint <b>sa 1re ligue chez toi</b>) et fait son <b>1er pari réel</b> : +10 pts.":"A friend signs up with <b>your referral code</b> (or joins <b>their 1st league with you</b>) and places their <b>1st real bet</b>: +10 pts.",
+  "1er pari réel = 1er prono validé dans une ligue en matchs réels, ou 1er duel Rush Réel. Rush Fictif et matchs simulés ne comptent pas.":"1st real bet = 1st picks submitted in a real-match league, or 1st Real Rush duel. Practice Rush and simulated matches don't count.",
+  "Un seul parrain par joueur : le premier des deux (code ou ligue). Définitif.":"One referrer per player: whichever comes first (code or league). Final.",
+  "Un ami parrainé fait son 1er pari réel : +10 pts":"A referred friend places their 1st real bet: +10 pts",
+  "Payer en Points ({a})":"Pay with Points ({a})"
+});
+/* ⟦PARRAINAGE-LIEN⟧ fin */
 (async function boot(){
   capturePendingJoinCode();   // ⚠️ Lot B, point 8 — avant tout : marche aussi pour un visiteur pas encore inscrit
   brancherRetourAndroid();

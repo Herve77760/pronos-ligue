@@ -83,6 +83,7 @@ var WEB_FALLBACK = "https://tactizo.com";
 
 var qs = new URLSearchParams(location.search);
 var code = (qs.get("c") || "").toUpperCase().slice(0, 5);
+var parr = (qs.get("p") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);   // ⟦PARRAINAGE-LIEN⟧ code de parrainage
 var ua = navigator.userAgent || "";
 var isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
 var isAndroid = /Android/.test(ua);
@@ -94,7 +95,9 @@ document.getElementById("t2").textContent = isFr
   ? "Si rien ne se passe, touche le bouton ci-dessous."
   : "If nothing happens, tap the button below.";
 
-function webUrl(){ return WEB_FALLBACK + (code ? ("/?c=" + encodeURIComponent(code)) : ""); }
+function webUrl(){ var q = [];   // ⟦PARRAINAGE-LIEN⟧ code de ligue et code de parrainage conservés
+  if(code) q.push("c=" + encodeURIComponent(code)); if(parr) q.push("p=" + encodeURIComponent(parr));
+  return WEB_FALLBACK + (q.length ? ("/?" + q.join("&")) : ""); }
 function storeUrl(){
   if(isIOS) return STORE_IOS || webUrl();
   if(isAndroid) return STORE_ANDROID || webUrl();
@@ -106,14 +109,20 @@ fallback.href = isMobile ? storeUrl() : webUrl();
 fallback.textContent = isFr ? "Continuer" : "Continue";
 
 if(isMobile){
-  var appUrl = "com.tactizo.app://" + (code ? ("join?code=" + encodeURIComponent(code)) : "open");
+  var appUrl = "com.tactizo.app://" + (code ? ("join?code=" + encodeURIComponent(code) + (parr ? "&p=" + encodeURIComponent(parr) : ""))
+    : (parr ? ("join?p=" + encodeURIComponent(parr)) : "open"));   // ⟦PARRAINAGE-LIEN⟧
+  if(parr){   // appli pas installée : le code ne traverse pas le Store, on l'affiche avant d'y aller
+    document.getElementById("t1").textContent = (isFr ? "Code de parrainage : " : "Referral code: ") + parr;
+    document.getElementById("t2").textContent = isFr ? "Note-le : tu le saisiras à l'inscription, après avoir installé Tactizo."
+      : "Write it down: you'll enter it when signing up, after installing Tactizo.";
+  }
   var left = false;
   document.addEventListener("visibilitychange", function(){ if(document.hidden) left = true; });
   window.location.href = appUrl;
   setTimeout(function(){
     if(left || document.hidden) return;   // l'app s'est ouverte : ne rien faire de plus
     window.location.href = storeUrl();
-  }, 1200);
+  }, parr ? 4000 : 1200);   // ⟦PARRAINAGE-LIEN⟧ le temps de lire le code
 } else {
   document.querySelector(".spin").style.display = "none";
   fallback.style.display = "none";
