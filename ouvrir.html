@@ -25,6 +25,7 @@
   <h1 id="t1">Ouverture de Tactizo…</h1>
   <p id="t2">Si rien ne se passe, touche le bouton ci-dessous.</p>
   <a class="btn" id="fallbackLink" href="https://tactizo.com">Continuer</a>
+  <div id="bStore" style="display:none;margin-top:14px"><a class="btn2" id="bStoreLien" href="#">Télécharger Tactizo</a></div>
   <div id="choix" style="display:none">
     <a class="btn" id="bWeb" href="https://tactizo.com">Jouer sur le web</a>
     <div style="margin-top:14px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
@@ -107,6 +108,24 @@ function storeUrl(){
 var fallback = document.getElementById("fallbackLink");
 fallback.href = isMobile ? storeUrl() : webUrl();
 fallback.textContent = isFr ? "Continuer" : "Continue";
+/* ⟦LIEN-INVITATION-IOS⟧ 11/12/2026 (vidéo d'Hervé) — iPhone demande « Ouvrir cette page dans « Tactizo » ? » avant d'ouvrir
+   l'appli (Safari et navigateurs intégrés : WhatsApp…). Pendant cette question la page reste VISIBLE : l'ancien minuteur de
+   1,2 s croyait l'appli absente et partait vers l'App Store PAR-DESSUS l'appli qui venait de s'ouvrir. Désormais : si la page
+   perd le focus (question d'iPhone, ou message « adresse non valide » quand l'appli n'est pas installée), plus AUCUNE
+   redirection automatique — deux boutons : « Ouvrir Tactizo » (relance le schéma) et « Télécharger Tactizo » (Store), code
+   affiché. Redirection automatique vers le Store seulement si rien ne s'est passé du tout (ni focus perdu, ni page cachée). */
+var perduFocus = false;
+window.addEventListener("blur", function(){ perduFocus = true; });
+function afficherBoutons(appUrl){
+  document.querySelector(".spin").style.display = "none";
+  document.getElementById("t1").textContent = code ? ((isFr ? "Code de la ligue : " : "League code: ") + code)
+    : (parr ? ((isFr ? "Code de parrainage : " : "Referral code: ") + parr) : "Tactizo");
+  document.getElementById("t2").textContent = isFr ? "Tu as déjà Tactizo ? Ouvre-le. Sinon, télécharge-le : tu saisiras le code après l'installation."
+    : "Already have Tactizo? Open it. Otherwise download it: you'll enter the code after installing.";
+  fallback.href = appUrl; fallback.textContent = isFr ? "Ouvrir Tactizo" : "Open Tactizo";
+  var b = document.getElementById("bStoreLien"); b.href = storeUrl(); b.textContent = isFr ? "Télécharger Tactizo" : "Download Tactizo";
+  document.getElementById("bStore").style.display = "block";
+}
 
 if(isMobile){
   var appUrl = "com.tactizo.app://" + (code ? ("join?code=" + encodeURIComponent(code) + (parr ? "&p=" + encodeURIComponent(parr) : ""))
@@ -121,8 +140,11 @@ if(isMobile){
   window.location.href = appUrl;
   setTimeout(function(){
     if(left || document.hidden) return;   // l'app s'est ouverte : ne rien faire de plus
+    if(perduFocus){ afficherBoutons(appUrl); return; }   // ⟦LIEN-INVITATION-IOS⟧ question d'iPhone en cours : jamais l'App Store d'office
     window.location.href = storeUrl();
   }, parr ? 4000 : 1200);   // ⟦PARRAINAGE-LIEN⟧ le temps de lire le code
+  window.addEventListener("focus", function(){   // ⟦LIEN-INVITATION-IOS⟧ question refusée (« Annuler ») ou message d'erreur fermé
+    setTimeout(function(){ if(!left && !document.hidden) afficherBoutons(appUrl); }, 400); });
 } else {
   document.querySelector(".spin").style.display = "none";
   fallback.style.display = "none";

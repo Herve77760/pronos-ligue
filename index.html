@@ -3096,7 +3096,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.33";
+const APP_VERSION = "v8.557.34";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -14641,7 +14641,7 @@ function joinSetErr(msg, fieldOnly){
   if(msg && !fieldOnly){ const t2=$("joinBannerErrText"); if(t2) t2.textContent=msg; }
 }
 function doJoin(){ const c=($("joinCode").value||"").toUpperCase().trim();
-  joinSetErr("");
+  joinSetErr(""); oublierJoinCode();   // ⟦JOIN-CODE-GARDE⟧
   if(c.length!==CODE_LEN){ joinSetErr(t("Un code de ligue fait {a} caractères.",{a:CODE_LEN}), true); return; }
   joinLeague(c); }
 // ⚠️ Bloc 2 Tactizo V2 (2026-09-05, maquette rejoindre-ligue.html) — écran dédié, mais AUCUNE
@@ -15146,10 +15146,18 @@ function capturePendingJoinCode(){
     const qs=new URLSearchParams(location.search);
     let code=(qs.get("c")||"").toUpperCase().trim();
     if(code){ try{ history.replaceState(null,"",location.pathname+(location.hash||"")); }catch(e){} }
-    if(!code) code=((localStorage.getItem("pl_pending_join_code")||"")+"").toUpperCase().trim();
+    if(code){ try{ localStorage.removeItem("pl_pending_join_vu"); }catch(e){} }   // ⟦JOIN-CODE-GARDE⟧ nouveau lien : nouveau délai
+    if(!code){ code=((localStorage.getItem("pl_pending_join_code")||"")+"").toUpperCase().trim();
+      const vu=+localStorage.getItem("pl_pending_join_vu")||0;   // ⟦JOIN-CODE-GARDE⟧ déjà montré il y a plus de 30 min : on n'insiste plus
+      if(code && vu && Date.now()-vu>30*60000){ oublierJoinCode(); code=""; } }
     if(code && code.length===CODE_LEN){ pendingJoinCode=code; try{ localStorage.setItem("pl_pending_join_code",code); }catch(e){} }
   }catch(e){}
 }
+/* ⟦JOIN-CODE-GARDE⟧ 11/12/2026 (vidéo d'Hervé : lien WhatsApp → appli ouverte sur « Rejoindre une ligue », puis App Store par-
+   dessus, retour → accueil, code perdu). Le code d'invitation n'est plus effacé dès son affichage : il reste gardé tant que le
+   joueur n'a ni touché « Rejoindre » (doJoin) ni quitté l'écran (navBack), 30 min au plus après le 1er affichage. Si l'appli se
+   recharge entre-temps (iOS la recharge parfois après un passage par une autre appli), boot() rouvre « Rejoindre une ligue ». */
+function oublierJoinCode(){ pendingJoinCode=null; try{ localStorage.removeItem("pl_pending_join_code"); localStorage.removeItem("pl_pending_join_vu"); }catch(e){} }
 // Consomme le code en attente dès qu'un compte connecté ET nommé existe (AUTH.name) : avant ce
 // stade (juste après une inscription, le temps de choisir un pseudo), le code reste stocké et
 // sera relu par ce même appel depuis doChoosePseudo(). `navOpen()` (pas une assignation directe de
@@ -15158,7 +15166,7 @@ function capturePendingJoinCode(){
 function maybeConsumePendingJoinCode(){
   if(!pendingJoinCode || !AUTH || !AUTH.name) return false;
   const code=pendingJoinCode; pendingJoinCode=null;
-  try{ localStorage.removeItem("pl_pending_join_code"); }catch(e){}
+  try{ if(!localStorage.getItem("pl_pending_join_vu")) localStorage.setItem("pl_pending_join_vu", String(Date.now())); }catch(e){}   // ⟦JOIN-CODE-GARDE⟧ gardé (pas effacé) jusqu'à doJoin / navBack
   S.joinPrefill=code; navOpen("join"); return true;
 }
 async function joinLeague(code){
@@ -26033,7 +26041,7 @@ function navOpen(v){ if(S.view===v) return; S.nav.push(S.view); if(S.nav.length>
 // s'être connecté). Non connecté, c'est au contraire la seule destination valide : depuis la v4.50 on
 // peut lire les règles AVANT de créer un compte — le retour doit ramener à l'écran de connexion.
 function navHome(){ return !AUTH ? "auth" : (S.leagueId ? "game" : ((typeof rushOngletActif==="function"&&rushOngletActif()) ? "home" : "leagues")); }
-function navBack(){ let v=S.nav.pop();
+function navBack(){ if(S.view==="join") oublierJoinCode();   /* ⟦JOIN-CODE-GARDE⟧ */ let v=S.nav.pop();
   while((v==="auth" && AUTH) || (v==="game" && !S.leagueId)) v=S.nav.pop();   // entrées devenues invalides
   S.view = v || navHome(); render(); }
 function navRoot(){ S.nav=[]; }
@@ -29344,7 +29352,8 @@ function brancherRetourOAuthNatif(){
         const qs=url.split("?")[1]||""; const code=(new URLSearchParams(qs).get("code")||"").toUpperCase().trim();
         try{ const pp=new URLSearchParams(qs).get("p"); if(pp) parrNoter(pp); }catch(e){}   // ⟦PARRAINAGE-LIEN⟧
         if(code && code.length===CODE_LEN){
-          pendingJoinCode=code; try{ localStorage.setItem("pl_pending_join_code",code); }catch(e){}
+          pendingJoinCode=code; try{ localStorage.setItem("pl_pending_join_code",code); localStorage.removeItem("pl_pending_join_vu"); }catch(e){}   // ⟦JOIN-CODE-GARDE⟧ nouveau lien : nouveau délai
+          if(S.view==="join"){ S.view=S.nav.pop()||"accueil"; }   // ⟦JOIN-CODE-GARDE⟧ déjà sur l'écran : le réafficher avec le nouveau code
           if(!maybeConsumePendingJoinCode()) render();   // AUTH pas encore prêt : re-consommé depuis boot()/doChoosePseudo()
         }
       }catch(e){}
