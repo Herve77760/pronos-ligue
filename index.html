@@ -3096,7 +3096,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.34";
+const APP_VERSION = "v8.557.35";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -29607,7 +29607,12 @@ Object.assign(EN, {
   // pas plus haut (on ne compte pas un visiteur déconnecté), pas dans `startPoll()` (le sondage de
   // 4 s ferait des dizaines d'écritures). Best-effort : jamais attendu, jamais bloquant.
   brancherPingActivite(); pingActivite();
-  S.view="accueil"; maybeConsumePendingJoinCode(); startPoll(); await loadMyLeagues();   // ⟦NAV-V2⟧ atterrissage : Accueil
+  /* ⟦JOIN-CODE-COURSE⟧ 11/12 (3ᵉ vidéo d'Hervé) — appli LANCÉE par le lien : Capacitor rejoue l'URL (appUrlOpen) pendant les
+     chargements ci-dessus ; AUTH étant déjà posé, « Rejoindre une ligue » s'ouvrait… puis cette ligne remettait l'Accueil ~2 s
+     plus tard (pendingJoinCode déjà vidé). Désormais : écran « Rejoindre » déjà ouvert → on le laisse ; sinon le code gardé
+     (⟦JOIN-CODE-GARDE⟧, localStorage) est relu avant d'atterrir. */
+  if(S.view!=="join"){ S.view="accueil"; capturePendingJoinCode(); maybeConsumePendingJoinCode(); }
+  startPoll(); await loadMyLeagues();   // ⟦NAV-V2⟧ atterrissage : Accueil
   await ensureRevenueCatLogin();
 })();
 </script>
