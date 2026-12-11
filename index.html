@@ -3096,7 +3096,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.35";
+const APP_VERSION = "v8.557.36";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -8439,6 +8439,19 @@ const EN={
   "{a} peut monter en {b} !":"{a} can move up to {b}!", "{a} peut être champion Élite !":"{a} can be Elite champion!",
   "{a} joue son maintien.":"{a} plays to stay up.",
   "{a} joue à Rush, ajouté à tes suivis":"{a} plays Rush, added to your follows", "{n} joueurs de tes ligues ajoutés à tes suivis":"{n} players from your leagues added to your follows",   // ⟦ACCUEIL-SUIVIS-ANNONCE⟧
+  "{a} vient de te passer devant ({b} contre {c})":"{a} just overtook you ({b} to {c})", "{a} te devance : {b} contre {c}":"{a} is ahead: {b} to {c}",
+  "Égalité avec {a} : {b} chacun":"Level with {a}: {b} each", "Tu devances {a} : {b} contre {c}":"You're ahead of {a}: {b} to {c}",   // ⟦RIVAUX-SEMAINE⟧
+  "{a} joue en Rush cette semaine. Viens jouer toi aussi : un duel, un match, 2 minutes.":"{a} is playing Rush this week. Come and play too: one duel, one match, 2 minutes.",
+  "{a} et {b} jouent en Rush cette semaine. Rejoins-les : un duel, un match, 2 minutes.":"{a} and {b} are playing Rush this week. Join them: one duel, one match, 2 minutes.",
+  "{a}, {b} et {n} autres joueurs de tes ligues jouent en Rush cette semaine. Rejoins-les : un duel, un match, 2 minutes.":"{a}, {b} and {n} other players from your leagues are playing Rush this week. Join them: one duel, one match, 2 minutes.",
+  "Jouer mon premier duel":"Play my first duel",
+  "Content de te revoir !":"Good to see you again!", "Pendant ton absence":"While you were away", "À l'affiche":"Coming up",   // ⟦ECRAN-RETOUR⟧
+  "Ta saison Rush t'attend":"Your Rush season is waiting", "Jouer un duel maintenant":"Play a duel now",
+  "Un résultat Rush t'attend.":"A Rush result is waiting for you.", "Découvrir mon résultat":"Reveal my result",
+  "{a} est devant toi cette semaine ({b} contre {c})":"{a} is ahead of you this week ({b} to {c})",
+  "{a} a joué {b} duels ({c})":"{a} played {b} duels ({c})", "{a} a joué {b} duel ({c})":"{a} played {b} duel ({c})",
+  "Encore {a} pour le titre Élite":"{a} more for the Elite title", "Encore {a} pour monter en {b}":"{a} more to move up to {b}",
+  "{a} duels joués":"{a} duels played", "{a} duel joué":"{a} duel played",
   "Mes suivis":"Following", "Suis tes amis":"Follow your friends", "{a} sur {b}":"{a} of {b}", "{a} suivis":"{a} followed",   // ⟦ACCUEIL-SUIVIS⟧
   "{a} monte en {b}":"{a} moves up to {b}", "{a} descend en {b}":"{a} drops to {b}", "{a} se maintient en {b}":"{a} stays in {b}", "{a} champion Élite":"{a} Elite champion",
   "{a} peut monter en {b}":"{a} can move up to {b}", "{a} peut être champion Élite":"{a} can be Elite champion",
@@ -14180,8 +14193,20 @@ const RSV_RPC = Object.freeze({
   rush_resume_carriere: { p_mode:rsvMode },   // ⟦RUSH-RESUME-CARRIERE⟧ 22/10 : lecture seule, carte Fictif de l'Accueil (rush/sql/MIGRATION-rush-resume-carriere-2026-10-22.sql)
   rush_scores_direct: { p_rencontre:rsvUuid },   // ⟦RUSH-SCORES-DIRECT⟧ 22/10 : score en direct du Duel Live (audits/odds-api-2026-10-22/direct/MIGRATION-scores-direct-2026-10-22.sql)
   rush_marquer_decouvert: { p_mode:rsvMode, p_rencontre:v=>v===null || rsvUuid(v) },
+  // ⟦CHAMBRAGE⟧ 11/12 : phrases validées seulement (codes), vrais duels décidés au serveur (rush/sql/chambrage/MIGRATION-chambrage-2026-12-11.sql)
+  chambrage_etat: { p_source:v=>v==="rush", p_ref:rsvUuid, p_lang:v=>v==="fr" || v==="en" },
+  chambrage_envoyer: { p_source:v=>v==="rush", p_ref:rsvUuid, p_phrase:v=>typeof v==="string" && /^[VDNL][1-6]$/.test(v) },
+  chambrage_repondre: { p_source:v=>v==="rush", p_ref:rsvUuid, p_phrase:v=>typeof v==="string" && /^R[1-8]$/.test(v) },
+  chambrage_ouverts: {},
+  // ⟦DEFI-SEMAINE⟧ 11/12 : carte « 🏅 Défi de la semaine » + badges sur la fiche d'un suivi (rush/sql/defi-semaine)
+  rush_defi: { p_lang:v=>v==="fr" || v==="en" },
+  rush_badges_de: { p_cible:rsvUuid, p_lang:v=>v==="fr" || v==="en" },
+  // ⟦DEFI-DIRECT⟧ 11/12 : défier un joueur sur un match Rush Réel (rush/sql/defi-direct) — le lien s'ouvre dans l'app (rush_defi_direct_lier, plus bas)
+  rush_defis_directs: { p_lang:v=>v==="fr" || v==="en" },
+  rush_defi_direct_creer: { p_rencontre:rsvUuid, p_cible:v=>v===null || rsvUuid(v) },
+  rush_defi_direct_annuler: { p_id:rsvUuid },   // 11/12 : rappel « 😏 Chambrer Karim » sous les cases de la saison (3 jours ou dernier duel)
   // ⟦RUSH-ABONNEMENTS⟧ 30/10 : suivre des joueurs (rush/sql/abonnements/MIGRATION-rush-abonnements-2026-10-30.sql) — une seule entrée
-  rush_social: { p_action:v=>typeof v==="string" && /^(suivis|chercher|fiche|suivre|ne_plus_suivre|abonnes|bloquer|debloquer|badges)$/.test(v),
+  rush_social: { p_action:v=>typeof v==="string" && /^(suivis|chercher|fiche|suivre|ne_plus_suivre|abonnes|bloquer|debloquer|badges|rival|plus_rival|semaine|suggestions|prefs)$/.test(v),   // ⟦RIVAUX-SEMAINE⟧ 11/12 : + rival, plus_rival, semaine, suggestions, prefs
     p_texte:v=>v===null || (typeof v==="string" && v.length<=40), p_cible:v=>v===null || rsvUuid(v),
     p_liste:v=>v===null || (Array.isArray(v) && v.length<=100 && v.every(x=>typeof x==="string" && x.length>=1 && x.length<=40)) },
 });
@@ -14324,6 +14349,249 @@ if(rushNotifNatifPalmaresOrigine) rushNotifNatif = function(a){
 };
 const rushPalmaresRafraichirOrigine = rushTestRafraichir;
 rushTestRafraichir = async function(){ const r=await rushPalmaresRafraichirOrigine.apply(this, arguments); try{ rushPalmaresAttente(); }catch(e){} return r; };
+/* ⟦RIVAUX-SEMAINE⟧ 11/12 (Hervé) — appui sur le bilan du dimanche soir (kind=rush_suivis, rush/serveur/rush-notif) ou lien
+   https://tactizo.com/?rush=suivis : « 👥 Mes suivis » dans Rush (onglet « Cette semaine », celui par défaut). */
+const RSUI={ at:0 };
+(function(){ try{ const q=new URLSearchParams(location.search);
+  if(q.get("rush")==="suivis"){ RSUI.at=Date.now(); const u=new URL(location.href); u.searchParams.delete("rush");
+    history.replaceState(history.state, "", u.pathname+(u.search||"")+(u.hash||"")); } }catch(e){} })();
+function rushSuivisAttente(){
+  if(!RSUI.at) return;
+  if(Date.now()-RSUI.at > 300000){ RSUI.at=0; return; }
+  if(typeof nvOuvrirSuivis!=="function" || typeof nvRushOk!=="function" || !nvRushOk()) return;
+  RSUI.at=0; nvOuvrirSuivis();
+}
+const rushNotifNatifSuivisOrigine = (typeof rushNotifNatif==="function") ? rushNotifNatif : null;
+if(rushNotifNatifSuivisOrigine) rushNotifNatif = function(a){
+  const d=(a && a.notification && a.notification.data) || null;
+  if(d && d.kind==="rush_suivis"){ RSUI.at=Date.now(); setTimeout(()=>{ try{ rushSuivisAttente(); }catch(e){} }, 0); return true; }
+  return rushNotifNatifSuivisOrigine.apply(this, arguments);
+};
+const rushSuivisRafraichirOrigine = rushTestRafraichir;
+rushTestRafraichir = async function(){ const r=await rushSuivisRafraichirOrigine.apply(this, arguments); try{ rushSuivisAttente(); }catch(e){} return r; };
+/* ⟦DEFI-DIRECT⟧ 11/12/2026 (Hervé) — 1) lien d'un défi https://tactizo.com/ouvrir.html?d=CODE&p=PARRAIN (web : ?d=CODE ; appli :
+   com.tactizo.app://join?d=CODE) : le code est GARDÉ (3 jours) jusqu'à la connexion, même après une inscription (le parrainage ?p= suit
+   son propre chemin), puis rush_defi_direct_lier fait de moi l'adversaire visé et Rush s'ouvre sur l'Accueil (carte « ⚔️ Karim te
+   défie »). 2) appui sur « ⚔️ Karim te défie sur PSG – OM » (kind=rush_relance, engagement=rush-defi-direct) ou lien ?rush=defis :
+   Accueil Rush. Le SERVEUR décide de tout ; serveur d'avant / coupé → messages neutres ou rien. */
+const RDD={ at:0, envoi:false };
+function rddNoter(c){ const v=String(c==null?"":c).toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,12); if(v.length<6) return;
+  try{ localStorage.setItem("pl_defi_direct", JSON.stringify({ c:v, at:Date.now() })); }catch(e){} }
+function rddAttente(){ try{ const o=JSON.parse(localStorage.getItem("pl_defi_direct")||"null");
+  if(!o || typeof o.c!=="string" || !(Date.now()-(+o.at||0) < 3*86400000)){ localStorage.removeItem("pl_defi_direct"); return ""; } return o.c; }catch(e){ return ""; } }
+function rddOublier(){ try{ localStorage.removeItem("pl_defi_direct"); }catch(e){} }
+(function(){ try{ const q=new URLSearchParams(location.search), d=q.get("d"), r=q.get("rush");
+  if(d==null && r!=="defis") return;
+  if(d!=null) rddNoter(d);
+  if(r==="defis") RDD.at=Date.now();
+  const u=new URL(location.href); u.searchParams.delete("d"); if(r==="defis") u.searchParams.delete("rush");
+  history.replaceState(history.state, "", u.pathname+(u.search||"")+(u.hash||"")); }catch(e){} })();
+function rddOuvrirAccueil(){
+  if(typeof nvRushOk!=="function" || !nvRushOk() || typeof openRush!=="function") return false;
+  const o={ ecran:"accueil" }, deja=!!document.getElementById("rushTestCadre") && !RT.chargement;
+  RT.ouvrirApres=o; openRush();
+  if(deja && S.view==="rush") requestAnimationFrame(()=>rushEnvoyerOuvrir(o));
+  return true;
+}
+async function rddConsommer(){
+  const c=rddAttente();
+  if(c && !RDD.envoi && AUTH && AUTH.name){
+    RDD.envoi=true; let r=null;
+    try{ const x=await db.rpc("rush_defi_direct_lier",{ p_code:c }); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
+    RDD.envoi=false;
+    if(r && typeof r==="object"){
+      rddOublier();
+      const d=r.defi||{}, R=d.rencontre||{}, m=R.domicile && R.exterieur ? R.domicile+" – "+R.exterieur : "";
+      if(r.ok===true){ toast("⚔️ "+t("{a} te défie sur {b} : joue ce match pour l'affronter en Rush.",{a:d.de||"?",b:m})); RDD.at=Date.now(); }
+      else if(r.code==="trop_tard") toast(t("Ce défi est terminé : le match a commencé."));
+      else if(r.code==="deja_pris") toast(t("Ce défi a déjà été relevé par quelqu'un d'autre."));
+      else if(r.code==="soi_meme") toast(t("C'est ton propre défi : envoie le lien à un ami."));
+    }
+  }
+  if(RDD.at){ if(Date.now()-RDD.at > 300000){ RDD.at=0; return; } if(rddOuvrirAccueil()) RDD.at=0; }
+}
+const rushNotifNatifDefiOrigine = (typeof rushNotifNatif==="function") ? rushNotifNatif : null;
+if(rushNotifNatifDefiOrigine) rushNotifNatif = function(a){
+  const d=(a && a.notification && a.notification.data) || null;
+  if(d && d.kind==="rush_relance" && d.engagement==="rush-defi-direct"){ RDD.at=Date.now(); setTimeout(()=>{ try{ rddConsommer(); }catch(e){} }, 0); return true; }
+  return rushNotifNatifDefiOrigine.apply(this, arguments);
+};
+const rushDefiRafraichirOrigine = rushTestRafraichir;
+rushTestRafraichir = async function(){ const r=await rushDefiRafraichirOrigine.apply(this, arguments); try{ rddConsommer(); }catch(e){} return r; };
+Object.assign(EN, {
+  "{a} te défie sur {b} : joue ce match pour l'affronter en Rush.":"{a} challenges you on {b}: play this match to face them in Rush.",
+  "Ce défi est terminé : le match a commencé.":"This challenge is over: the match has started.",
+  "Ce défi a déjà été relevé par quelqu'un d'autre.":"Someone else already took this challenge.",
+  "C'est ton propre défi : envoie le lien à un ami.":"That's your own challenge: send the link to a friend.",
+});
+/* ⟦CHAMBRAGE⟧ 11/12/2026 (Hervé : phrases validées, VRAIS duels seulement) — « 😏 Chambrer » sous le duel d'une journée de Ligue
+   (onglet Résultats), fenêtre des chambrages reçus (appui sur la notification « 😏 Karim te chambre », kind=chambrage, ou lien
+   https://tactizo.com/?chambrage=1) et réglage « Ne plus recevoir de chambrage » du Profil. Le SERVEUR décide de tout
+   (rush/sql/chambrage : humain contre humain, journée résolue et vue, 3 jours, un chambrage + une réplique, refus/blocage) et
+   donne les phrases dans la langue de l'app ; ici, affichage seulement. Serveur d'avant, coupé ou rien à dire → rien. */
+const CHBL={ etats:{}, lu:{}, ouvert:{}, envoi:false, prefs:null, prefsLu:0, at:0 };
+const chbUuid=v=>typeof v==="string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+const chbCode=v=>typeof v==="string" && /^[VDNLR][1-8]$/.test(v);
+function chbLigueBlocHTML(d){
+  if(!AUTH || loadedDay!==d || !Array.isArray(duels)) return '';
+  const du=duels.find(x=>x && x.day===d && (x.home_id===S.myId || x.away_id===S.myId));
+  if(!du || !chbUuid(du.id)) return '';
+  setTimeout(()=>chbLire("ligue", du.id), 0);
+  return `<div id="chbLigue" data-ref="${du.id}">${chbContenuHTML("ligue", du.id)}</div>`;
+}
+function chbContenuHTML(src, ref){
+  const st=CHBL.etats[src+":"+ref]; if(!st || st.ok!==true || st.actif!==true) return '';
+  const ch=st.chambrage, adv=esc(st.adversaire||"?"), k=src+":"+ref;
+  const puces=(l,act)=>`<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${l.filter(p=>p && chbCode(p.code)).map(p=>`<button type="button" class="btn ghost sm" style="text-align:left;white-space:normal;line-height:1.3" onclick="chbAgir('${act}','${src}','${ref}','${p.code}')">${esc(p.texte||"")}</button>`).join("")}</div>`;
+  let h='';
+  if(ch){
+    h+=`<div class="mini">😏 <b>${ch.de_moi?esc(t("Toi")):adv}</b> : « ${esc(ch.texte||"")} »</div>`;
+    if(ch.reponse) h+=`<div class="mini" style="margin-top:4px">↩️ <b>${ch.de_moi?adv:esc(t("Toi"))}</b> : « ${esc(ch.reponse_texte||"")} »</div>`;
+  }
+  if((st.repliques||[]).length) h+=CHBL.ouvert[k] ? `<div class="tiny muted" style="margin-top:6px">${t("Ta réponse :")}</div>`+puces(st.repliques,"chambrage_repondre")
+    : `<button type="button" class="btn ghost sm" style="width:auto;margin-top:6px" onclick="chbOuvrir('${src}','${ref}')">↩️ ${t("Répondre")}</button>`;
+  else if((st.phrases||[]).length) h+=CHBL.ouvert[k] ? `<div class="tiny muted">${esc(t("Choisis ta phrase pour {a} :",{a:st.adversaire||"?"}))}</div>`+puces(st.phrases,"chambrage_envoyer")
+    : `<button type="button" class="btn ghost sm" style="width:auto" onclick="chbOuvrir('${src}','${ref}')">😏 ${esc(t("Chambrer {a}",{a:st.adversaire||"?"}))}</button>`;
+  return h ? `<div class="box" style="margin-top:10px" data-chb="${esc(st.contexte||"")}">${h}</div>` : '';
+}
+function chbRafraichir(src, ref){
+  const el=document.getElementById("chbLigue"); if(el && el.getAttribute("data-ref")===ref) el.innerHTML=chbContenuHTML(src, ref);
+  const m=document.getElementById("chbRecus"); if(m) m.innerHTML=chbRecusHTML();
+}
+async function chbLire(src, ref, force){
+  const k=src+":"+ref; if(!AUTH || !chbUuid(ref) || (!force && CHBL.lu[k] && Date.now()-CHBL.lu[k]<60000)) return;
+  CHBL.lu[k]=Date.now();
+  let r=null; try{ const x=await db.rpc("chambrage_etat",{ p_source:src, p_ref:ref, p_lang:lang==="en"?"en":"fr" }); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
+  CHBL.etats[k]=(r && r.ok===true) ? r : null; chbRafraichir(src, ref);
+}
+function chbOuvrir(src, ref){ CHBL.ouvert[src+":"+ref]=true; chbRafraichir(src, ref); }
+async function chbAgir(fn, src, ref, code){
+  if(CHBL.envoi || !(fn==="chambrage_envoyer" || fn==="chambrage_repondre") || !(src==="ligue" || src==="rush") || !chbUuid(ref) || !chbCode(code)) return;
+  CHBL.envoi=true; let r=null;
+  try{ const x=await db.rpc(fn,{ p_source:src, p_ref:ref, p_phrase:code }); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
+  CHBL.envoi=false; CHBL.ouvert[src+":"+ref]=false;
+  toast(r && r.ok===true ? t(fn==="chambrage_envoyer" ? "Chambrage envoyé 😏" : "Réponse envoyée ↩️")
+    : t(r && r.code==="refuse" ? "Ce joueur ne reçoit pas de chambrage." : r && r.code==="deja" ? "Déjà fait pour ce duel." : "Envoi impossible pour le moment."));
+  if(r && r.ok===true && fn==="chambrage_repondre"){ const it=(CHBL.recus||[]).find(x=>x.source===src && x.ref===ref); if(it) it.peut_repondre=false; }
+  await chbLire(src, ref, true);
+}
+// Chambrages reçus (7 jours) : appui sur la notification ou ?chambrage=1
+(function(){ try{ const q=new URLSearchParams(location.search);
+  if(q.get("chambrage")==="1"){ CHBL.at=Date.now(); const u=new URL(location.href); u.searchParams.delete("chambrage");
+    history.replaceState(history.state, "", u.pathname+(u.search||"")+(u.hash||"")); } }catch(e){} })();
+function chbRecusHTML(){
+  const l=CHBL.recus||[]; if(!l.length) return `<div class="mini muted">${t("Aucun chambrage ces 7 derniers jours.")}</div>`;
+  return l.map(x=>{ const k=x.source+":"+x.ref, st=CHBL.etats[k], ok=chbUuid(x.ref) && (x.source==="ligue" || x.source==="rush");
+    if(ok && x.recu && st && st.chambrage && (st.repliques||[]).length) return `<div style="margin:0 0 8px">${chbContenuHTML(x.source, x.ref)}</div>`;   // phrase + Répondre (une seule fois)
+    const rep=ok && x.peut_repondre ? `<button type="button" class="btn ghost sm" style="width:auto;margin-top:6px" onclick="chbOuvrir('${x.source}','${x.ref}');chbLire('${x.source}','${x.ref}',true)">↩️ ${t("Répondre")}</button>` : '';
+    return `<div class="box" style="margin:0 0 8px">${x.recu ? `<div class="mini">😏 <b>${esc(x.de||"?")}</b> : « ${esc(x.texte||"")} »</div>`
+      : `<div class="mini muted">😏 ${t("Toi")} : « ${esc(x.texte||"")} »</div><div class="mini" style="margin-top:4px">↩️ <b>${esc(x.de||"?")}</b> : « ${esc(x.reponse_texte||"")} »</div>`}${rep}</div>`; }).join("");
+}
+async function chbRecusLire(){
+  let r=null;
+  try{ const x=await db.rpc("chambrage_recus",{ p_lang:lang==="en"?"en":"fr" }); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
+  return (r && r.ok===true && r.actif===true) ? (Array.isArray(r.liste) ? r.liste : []) : null;
+}
+/* Ouvre la fenêtre ; les éléments non lus sont relus un par un (chambrage_etat les marque « lus » au serveur et donne les répliques). */
+async function chbRecusOuvrir(liste){
+  CHBL.recus=liste||[]; infoModal("😏", t("Chambrages"), `<div id="chbRecus">${chbRecusHTML()}</div>`);
+  for(const x of CHBL.recus.filter(x=>x && x.nouveau && chbUuid(x.ref) && (x.source==="ligue" || x.source==="rush"))){ await chbLire(x.source, x.ref, true); x.nouveau=false; }
+  CHBL.acc.lu=0; CHBL.acc.liste=null; if(S.view==="accueil") render();
+}
+async function chbRecusAttente(){
+  if(!CHBL.at) return;
+  if(Date.now()-CHBL.at > 300000){ CHBL.at=0; return; }
+  if(!AUTH || !AUTH.name || document.getElementById("cardModal")) return;
+  CHBL.at=0; const l=await chbRecusLire(); if(l) chbRecusOuvrir(l);
+}
+/* Accueil : « 😏 Karim t'a chambré » tant qu'un chambrage (ou une réplique) reçu n'est pas lu — même notifications coupées. */
+CHBL.acc={ lu:0, liste:null, enCours:false };
+async function chbAccueilCharger(){
+  if(!AUTH || !AUTH.name || CHBL.acc.enCours || (CHBL.acc.lu && Date.now()-CHBL.acc.lu<300000)) return;
+  CHBL.acc.enCours=true; CHBL.acc.lu=Date.now(); const l=await chbRecusLire(); CHBL.acc.enCours=false;
+  const avant=JSON.stringify(CHBL.acc.liste); CHBL.acc.liste=l; if(JSON.stringify(l)!==avant && S.view==="accueil") render();
+}
+function chbAccueilHTML(){
+  if(!AUTH) return ''; setTimeout(chbAccueilCharger, 0);
+  const n=(CHBL.acc.liste||[]).filter(x=>x && x.nouveau); if(!n.length) return '';
+  const x=n[0], txt=x.recu ? t("{a} t'a chambré",{a:x.de||"?"}) : t("{a} t'a répondu",{a:x.de||"?"});
+  return `<button type="button" class="box nv-chb" id="nvChb" style="display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;cursor:pointer" onclick="chbRecusOuvrir(CHBL.acc.liste)"><span>😏 <b>${esc(txt)}</b>${n.length>1?` <span class="muted">+${n.length-1}</span>`:""}</span><span aria-hidden="true">›</span></button>`;
+}
+const rushNotifNatifChbOrigine = (typeof rushNotifNatif==="function") ? rushNotifNatif : null;
+if(rushNotifNatifChbOrigine) rushNotifNatif = function(a){
+  const d=(a && a.notification && a.notification.data) || null;
+  if(d && d.kind==="chambrage"){ CHBL.at=Date.now(); setTimeout(()=>{ try{ chbRecusAttente(); }catch(e){} }, 0); return true; }   // après goAccueil() du listener
+  return rushNotifNatifChbOrigine.apply(this, arguments);
+};
+const rushChbRafraichirOrigine = rushTestRafraichir;
+rushTestRafraichir = async function(){ const r=await rushChbRafraichirOrigine.apply(this, arguments); try{ chbRecusAttente(); }catch(e){} return r; };
+// Réglage du Profil : « 😏 Chambrages — Reçus / Coupés » (montré seulement quand le serveur a allumé le chambrage)
+async function chbPrefsLire(){
+  if(!AUTH || (CHBL.prefsLu && Date.now()-CHBL.prefsLu<300000)) return; CHBL.prefsLu=Date.now();
+  let r=null; try{ const x=await db.rpc("chambrage_prefs",{ p_recevoir:null }); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
+  const avant=JSON.stringify(CHBL.prefs); CHBL.prefs=(r && r.ok===true) ? r : null; if(JSON.stringify(CHBL.prefs)!==avant) render();
+}
+function chbPrefRowHTML(){
+  if(!AUTH) return ''; setTimeout(chbPrefsLire, 0);
+  const p=CHBL.prefs; if(!p || p.actif!==true) return '';
+  return `<div class="a2-menu-row" id="chbPrefs"><span class="a2-menu-ic">😏</span>
+    <span class="a2-menu-text"><span class="a2-menu-label">${t("Chambrages")}</span><span class="a2-menu-sub">${p.recevoir ? t("Reçus") : t("Je n'en reçois plus")}</span></span>
+    <button type="button" class="ghost-btn-sm" onclick="chbPrefsBasculer()">${p.recevoir ? t("Ne plus en recevoir") : t("Les recevoir")}</button></div>`;
+}
+async function chbPrefsBasculer(){
+  const p=CHBL.prefs; if(!p) return;
+  let r=null; try{ const x=await db.rpc("chambrage_prefs",{ p_recevoir:!p.recevoir }); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
+  if(r && r.ok===true){ CHBL.prefs=r; CHBL.prefsLu=Date.now(); render(); } else toast(t("Envoi impossible pour le moment."));
+}
+Object.assign(EN, {
+  "Toi":"You", "Ta réponse :":"Your reply:", "Répondre":"Reply", "Choisis ta phrase pour {a} :":"Pick your line for {a}:", "Chambrer {a}":"Tease {a}",
+  "Chambrage envoyé 😏":"Tease sent 😏", "Réponse envoyée ↩️":"Reply sent ↩️", "Ce joueur ne reçoit pas de chambrage.":"This player doesn't receive teasing.",
+  "Déjà fait pour ce duel.":"Already done for this duel.", "Envoi impossible pour le moment.":"Can't send right now.",
+  "Chambrages":"Teasing", "Aucun chambrage ces 7 derniers jours.":"No teasing in the last 7 days.", "Reçus":"On",
+  "Je n'en reçois plus":"Turned off", "Ne plus en recevoir":"Turn off", "Les recevoir":"Turn on",
+  "{a} t'a chambré":"{a} teased you", "{a} t'a répondu":"{a} answered you",
+});
+/* ⟦REGULARITE⟧ + ⟦DEFI-SEMAINE⟧ 11/12/2026 (Hervé) — Accueil : « 🔥 4 jours d'affilée · record 11 » (jours où un pari est posé, Rush Réel
+   ou Ligues ; serveur tactizo_regularite) ; Profil : « 🏅 Mes badges » (défis de la semaine relevés + record). Coupé/serveur d'avant → rien. */
+const REG={ d:null, lu:0, enCours:false, defi:null };
+async function regCharger(){
+  if(!AUTH || !AUTH.name || REG.enCours || (REG.lu && Date.now()-REG.lu<300000)) return;
+  REG.enCours=true; REG.lu=Date.now(); let r=null;
+  try{ const x=await db.rpc("tactizo_regularite"); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
+  REG.enCours=false; const avant=JSON.stringify(REG.d); REG.d=(r && r.ok===true && r.actif===true) ? r : null;
+  if(JSON.stringify(REG.d)!==avant && (S.view==="accueil" || S.view==="profil")) render();
+}
+function regTexte(d){ if(!d || !(+d.record>0)) return ''; const a=+d.actuelle||0;
+  return `🔥 ${t(a>=2?"{a} jours d'affilée":"{a} jour d'affilée",{a})} · ${t("record {a}",{a:+d.record})}`; }
+function regAccueilHTML(){
+  if(!AUTH) return ''; setTimeout(regCharger, 0);
+  const d=REG.d; if(!d || !(+d.record>0)) return '';
+  const relance = !d.aujourdhui && +d.actuelle>0 ? ` <span class="muted">· ${t("joue aujourd'hui pour la garder")}</span>` : '';
+  return `<div class="mini nv-reg" id="nvReg" style="text-align:center;margin:8px 0 2px"><b>${esc(regTexte(d))}</b>${relance}</div>`;
+}
+function badgesRowHTML(){
+  if(!AUTH) return ''; setTimeout(regCharger, 0);
+  if(!REG.d) return '';
+  return `<div class="a2-menu-row" id="badgesProfil" role="button" tabindex="0" onclick="badgesOuvrir()" style="cursor:pointer"><span class="a2-menu-ic">🏅</span>
+    <span class="a2-menu-text"><span class="a2-menu-label">${t("Mes badges")}</span><span class="a2-menu-sub">${esc(regTexte(REG.d))}</span></span><span aria-hidden="true">›</span></div>`;
+}
+/* 11/12 : visuels des badges (app/img/badge-*.webp, à copier avec index.html sur pronos-ligue) ; image en erreur → émoji */
+const BADGE_IMG={ marathon:"img/badge-marathon.webp", gros_coup:"img/badge-gros_coup.webp", serie:"img/badge-serie.webp", regulier:"img/badge-regulier.webp", tapis:"img/badge-tapis.webp", polyvalent:"img/badge-polyvalent.webp", sans_faute:"img/badge-sans_faute.webp", invaincu:"img/badge-invaincu.webp", nul:"img/badge-nul.webp", globe:"img/badge-globe.webp", outsider:"img/badge-outsider.webp", rentable:"img/badge-rentable.webp", regularite:"img/badge-regularite.webp" };
+function badgeVisuelApp(code, e){ const src=BADGE_IMG[code], em=esc(e||"🏅");
+  return src ? `<img src="${src}" alt="" loading="lazy" style="width:56px;height:56px;display:block;margin:0 auto" onerror="this.replaceWith(document.createTextNode('${em}'))">` : em; }
+async function badgesOuvrir(){
+  let r=null; try{ const x=await db.rpc("rush_defi",{ p_lang:lang==="en"?"en":"fr" }); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
+  const reg=(r && r.regularite) || REG.d, L=(r && r.ok===true && r.actif===true && Array.isArray(r.badges)) ? r.badges : [];
+  const cases=L.map(b=>`<div data-code="${esc(b.code||"")}" style="position:relative;text-align:center;padding:8px 4px;border-radius:12px;border:1px solid ${+b.nb>0?"#c9a227":"var(--line,#2a3245)"};${+b.nb>0?"":"opacity:.35;filter:grayscale(1)"}">
+      <div style="font-size:26px;line-height:1">${badgeVisuelApp(b.code,b.e)}</div><div style="font-size:11px;font-weight:700">${esc(b.titre||"")}</div>${+b.nb>1?`<div style="position:absolute;top:4px;right:6px;font-size:11px;font-weight:800;color:#c9a227">×${+b.nb}</div>`:""}</div>`).join("")
+    + (reg && +reg.record>0 ? `<div data-code="regularite" style="position:relative;text-align:center;padding:8px 4px;border-radius:12px;border:1px solid #c9a227"><div style="font-size:26px;line-height:1">${badgeVisuelApp("regularite","🔥")}</div><div style="font-size:11px;font-weight:700">${t("Régularité")}</div><div style="position:absolute;top:4px;right:6px;font-size:11px;font-weight:800;color:#c9a227">${+reg.record}</div></div>` : "");
+  infoModal("🏅", t("Mes badges"), `<div class="mini muted" style="margin-bottom:8px">${L.length ? t("Un badge par défi de la semaine relevé (Rush) ; ×2, ×3… s'il est relevé d'autres semaines.") : ""}</div><div id="badgesGrille" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${cases}</div>`);
+}
+Object.assign(EN, {
+  "{a} jours d'affilée":"{a} days in a row", "{a} jour d'affilée":"{a} day in a row", "record {a}":"best {a}", "joue aujourd'hui pour la garder":"play today to keep it",
+  "Mes badges":"My badges", "Régularité":"Consistency",
+  "Un badge par défi de la semaine relevé (Rush) ; ×2, ×3… s'il est relevé d'autres semaines.":"One badge per weekly challenge completed (Rush); ×2, ×3… if completed in other weeks.",
+});
 /* ⟦RUSH-TEST-QG⟧ fin ══════════════════════════════════════════════════════════════════════════════════════════ */
 function viewHome(){
   // ⚠️ Bloc 2 Tactizo V2 (2026-09-05, maquette qg-tactizo-accueil.html) — RE-SKIN UNIQUEMENT :
@@ -20440,7 +20708,7 @@ function viewResults(){ if(!L) return `<div class="box">…</div>`; const d=(S.r
   const pied = finDeSaison
     ? `<button class="btn" style="margin-top:10px" onclick="goStandings()">${t("🏆 Voir le classement final →")}</button>`
     : `<button class="btn ghost" style="margin-top:10px" onclick="goStandings()">${t("Voir le classement général")}</button>`;
-  return back + recapBody(d) + pied; }
+  return back + recapBody(d) + chbLigueBlocHTML(d) + pied; }
 // Écran d'attente de l'onglet Résultats : quand la journée n'est pas encore terminée (ex. J1 avant
 // toute résolution). On montre les affiches du jour si elles sont connues ; pronos/mises masqués.
 /* ─── POURQUOI ON NE VOIT RIEN ENCORE (v8.71, demandé par Hervé) ─────────────────────────────
@@ -26433,7 +26701,7 @@ function viewProfil(){
         <span class="a2-menu-ic"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></span>
         <span class="a2-menu-text"><span class="a2-menu-label">${t("Connexion")}</span><span class="a2-menu-sub">${AUTH.provider==='google'?t("Gérée par ton compte Google"):AUTH.provider==='apple'?t("Gérée par ton compte Apple"):t("Compte externe")}</span></span>
       </div>`}
-      ${capNatif()?notifRowHTML():''}
+      ${capNatif()?notifRowHTML():''}${chbPrefRowHTML()}${badgesRowHTML()}
       ${admin?`<div class="a2-menu-row" style="cursor:pointer" onclick="openAdmin()">
         <span class="a2-menu-ic"><svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="7" cy="18" r="2"/></svg></span>
         <span class="a2-menu-text"><span class="a2-menu-label">${t("Espace admin")}</span></span>
@@ -28481,9 +28749,17 @@ function nvInvitLigues(){
     <button type="button" class="nv-petit" id="nvJaiUnCode" onclick="openJoin()">🔑 ${t("J'ai un code")}</button></section>`;
 }
 function nvInvitRush(){
-  return `<section class="nv-bloc rush" id="nvInvitRush"><div class="nv-inv"><img src="img/accueil-invit-rush-v1.webp" width="192" height="192" alt="" decoding="async">
+  // ⟦RIVAUX-SEMAINE⟧ 11/12 (Hervé, 8.2) : des joueurs de mes ligues jouent en Rush Réel cette semaine (rush_social_fil.pont) → leurs
+  // pseudos, et le bouton mène directement au premier duel (liste des rencontres Réel). Sans eux : la carte d'avant (Découvrir Rush).
+  const po=NV.suivis && NV.suivis.d && NV.suivis.d.pont, ps=po && Array.isArray(po.pseudos) ? po.pseudos.filter(x=>typeof x==="string" && x).map(x=>esc(x)) : [], n=po ? (+po.n||0) : 0;
+  const pont = ps.length ? (n<=1 ? t("{a} joue en Rush cette semaine. Viens jouer toi aussi : un duel, un match, 2 minutes.",{a:ps[0]})
+    : n===2 && ps.length>=2 ? t("{a} et {b} jouent en Rush cette semaine. Rejoins-les : un duel, un match, 2 minutes.",{a:ps[0],b:ps[1]})
+    : t("{a}, {b} et {n} autres joueurs de tes ligues jouent en Rush cette semaine. Rejoins-les : un duel, un match, 2 minutes.",{a:ps[0],b:ps[1]||"",n:Math.max(1,n-2)})) : "";
+  return `<section class="nv-bloc rush" id="nvInvitRush"${pont?' data-pont="1"':''}><div class="nv-inv"><img src="img/accueil-invit-rush-v1.webp" width="192" height="192" alt="" decoding="async">
       <div><div class="nv-it vi">${t("Tactizo Rush")}</div><div class="nv-id">${t("Des duels en solo, à ton rythme.")}</div></div></div>
-    <button type="button" class="nv-bout vi" id="nvDecouvrirRush" onclick="openTuto2('rush')">${t("Découvrir Rush")}</button></section>`;
+    ${pont ? `<div class="nv-id" id="nvPontRush" style="margin:8px 0 2px">👥 ${pont}</div>
+    <button type="button" class="nv-bout vi" id="nvPremierDuel" onclick="nvOuvrirMode('reel', false, null, true)">⚡ ${t("Jouer mon premier duel")}</button>`
+    : `<button type="button" class="nv-bout vi" id="nvDecouvrirRush" onclick="openTuto2('rush')">${t("Découvrir Rush")}</button>`}</section>`;
 }
 // État Rush lu avec la session (RPC déjà appelées par le pont). Jamais de carrière créée : rush_etat_joueur seulement si elle existe.
 async function nvRushCharger(force){
@@ -28610,7 +28886,8 @@ function nvRushSuivis(){
   const pl=d.place||{}, med={1:"🥇",2:"🥈",3:"🥉"}[+pl.rang]||"";
   const place = pl.rang!=null ? `${med?med+" ":""}${t("{a} sur {b}",{a:nvSvRang(pl.rang),b:+pl.total})}` : t("{a} suivis",{a:+d.suivis});
   const an=NV.suivis.annonce, ann = an ? (an.n===1 && an.pseudos[0] ? "👥 "+t("{a} joue à Rush, ajouté à tes suivis",{a:esc(String(an.pseudos[0]))}) : "👥 "+t("{n} joueurs de tes ligues ajoutés à tes suivis",{n:an.n})) : "";   // ⟦ACCUEIL-SUIVIS-ANNONCE⟧
-  const faits=(ann ? [ann] : []).concat((Array.isArray(d.faits) ? d.faits : []).map(nvSvFait).filter(Boolean)).slice(0,2);
+  const rv=nvSvRival(d);   // ⟦RIVAUX-SEMAINE⟧
+  const faits=(ann ? [ann] : []).concat(rv ? [rv] : [], (Array.isArray(d.faits) ? d.faits : []).map(nvSvFait).filter(Boolean)).slice(0,2);
   return `<div class="nv-rsv" id="nvBlocSuivis" data-sv="fil" data-faits="${faits.length}" ${ouvrir}><div class="nv-rsv-t"><span class="nv-rsv-n">👥 ${t("Mes suivis")}</span><span class="nv-rsv-p">${place}</span>${NV_CHEV}</div>${faits.map(x=>`<div class="nv-rsv-f">${x}</div>`).join("")}</div>`;
 }
 function nvSuivisPhrase(){
@@ -28636,6 +28913,8 @@ function nvRushAvant(lignes){   // bloc Rush AVANT les Ligues ?
 (function(){ try{ if(document.getElementById("nvRuStyle")) return; const st=document.createElement("style"); st.id="nvRuStyle"; st.textContent=
   ".nv-mode.nv-mode-l{display:flex;align-items:baseline;justify-content:space-between;gap:10px;width:100%;margin-top:10px}"
   +".nv-mode.nv-mode-l b,.nv-mode.nv-mode-l span{display:inline;margin:0}.nv-mode.nv-mode-l span{text-align:right}"
+  +".nv-rt-t{margin:12px 0 4px;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;opacity:.75;text-align:left}"   // ⟦ECRAN-RETOUR⟧
+  +".nv-rt-l{text-align:left;font-size:14px;line-height:1.45}.nv-rt-l>div{padding:3px 0}#nvRetourSaison{text-align:left;font-size:14px}"
   +".nv-rsv{margin-top:10px;padding:9px 10px;border-radius:12px;border:1px solid rgba(96,165,250,.45);background:rgba(96,165,250,.08);cursor:pointer}"
   +".nv-rsv-t{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:700}.nv-rsv-n{flex:1;min-width:0}.nv-rsv .nv-chev{stroke:#93c5fd}"
   +".nv-rsv-f{font-size:13px;margin-top:7px;padding-top:7px;border-top:1px solid var(--a2-border);overflow-wrap:anywhere}"
@@ -28677,6 +28956,15 @@ function nvOuvrirSuivis(){
   if(deja && S.view==="rush") requestAnimationFrame(()=>rushEnvoyerOuvrir(o));
 }
 function nvSvDiv(d){ d=+d; return d===1 ? t("Élite") : "D"+d; }
+/* ⟦RIVAUX-SEMAINE⟧ 11/12 (Hervé) : le rival le plus serré de la semaine (rush_social_fil.rival), en 1re ligne du bloc Mes suivis. */
+function nvSvRival(d){
+  const r=d && d.rival; if(!r || typeof r!=="object" || typeof r.pseudo!=="string" || !r.pseudo) return "";
+  const a=esc(r.pseudo), p=+r.points||0, m=+r.moi_points||0;
+  if(p>m && r.passe_recent===true) return "⚔️ "+t("{a} vient de te passer devant ({b} contre {c})",{a, b:nvPts(p), c:nvPts(m)});
+  if(p>m) return "⚔️ "+t("{a} te devance : {b} contre {c}",{a, b:nvPts(p), c:nvPts(m)});
+  if(p===m) return "⚔️ "+t("Égalité avec {a} : {b} chacun",{a, b:nvPts(p)});
+  return "⚔️ "+t("Tu devances {a} : {b} contre {c}",{a, b:nvPts(m), c:nvPts(p)});
+}
 function nvSvRang(n){ n=+n; if(lang==="en"){ const s=(n%100>=11 && n%100<=13) ? "th" : ({1:"st",2:"nd",3:"rd"}[n%10]||"th"); return n+s; } return n===1 ? "1er" : n+"ᵉ"; }
 function nvSvFait(f){
   if(!f || typeof f!=="object") return "";
@@ -28706,7 +28994,8 @@ function nvBlocSuivis(){
   const place = pl.division!=null
     ? `${med?med+" ":""}${t("{a} sur {b}",{a:nvSvRang(pl.rang),b:+pl.total})} · ${nvSvDiv(pl.division)} · ${nvPts(+pl.points||0)}`
     : t("{a} suivis",{a:+d.suivis});
-  const faits=(Array.isArray(d.faits) ? d.faits : []).map(nvSvFait).filter(Boolean).slice(0,2);
+  const rv=nvSvRival(d);   // ⟦RIVAUX-SEMAINE⟧
+  const faits=(rv ? [rv] : []).concat((Array.isArray(d.faits) ? d.faits : []).map(nvSvFait).filter(Boolean)).slice(0,2);
   const corps = faits.length ? faits.map(x=>`<div class="nv-sv-l nv-sv-f">${x}</div>`).join("") : `<div class="nv-sv-l nv-sv-calme">${t("Rien de neuf depuis hier")}</div>`;
   return `<section class="nv-bloc nv-sv" id="nvBlocSuivis" data-sv="fil" data-faits="${faits.length}" ${ouvrir}>${tete}<div class="nv-sv-l nv-sv-place">${place}</div>${corps}</section>`;
 }
@@ -28800,8 +29089,65 @@ function nvPhrase(lignes){
   const pm=nvPhraseLigue() || nvPhraseRush(); if(pm) return pm;   // ⟦ACCUEIL-PHRASE-MOI⟧ rien n'attend : toi (les faits des suivis restent dans leur cadre)
   return t("Tes ligues entre amis. Ou Rush, en solo.");
 }
+/* ⟦ECRAN-RETOUR⟧ 11/12 (Hervé, « 3 jours ») — « Content de te revoir » à l'ouverture, avant l'Accueil, UNE fois par retour : joueur Rush
+   Réel sans duel validé depuis 3 jours (même règle que la relance r1). Lecture serveur rush_retour() (rush/sql/ecran-retour/), une fois
+   par session ; clé « vu » = date du dernier duel (un nouveau duel puis une nouvelle absence → nouvel écran). Jamais par-dessus une
+   fenêtre ouverte, un lien d'invitation, ni l'ouverture demandée par une notification. Fonction absente / interrupteur coupé → rien. */
+const NVR={ d:null, lu:0, enCours:false, montre:false };
+const NVR_CLE="tactizo-retour-vu";
+async function nvRetourCharger(){
+  if(NVR.lu || NVR.enCours || !nvRushOk()) return;
+  NVR.enCours=true; let d=null;
+  try{ const r=await db.rpc("rush_retour"); d=(r && !r.error && r.data && typeof r.data==="object") ? r.data : null; }catch(e){ d=null; }
+  NVR.enCours=false; NVR.lu=Date.now(); NVR.d=d;
+  nvRetourMontrer();
+}
+function nvRetourOccupe(){
+  return S.view!=="accueil" || !!document.getElementById("cardModal") || !!pendingJoinCode
+    || !!(typeof RRL!=="undefined" && RRL.at) || !!(typeof RSUI!=="undefined" && RSUI.at) || !!(typeof RPAL!=="undefined" && RPAL.at)
+    || !!(typeof RT!=="undefined" && RT && RT.ouvrirApres);
+}
+function nvRetourFait(f){
+  if(!f || typeof f!=="object") return "";
+  const p=esc(String(f.pseudo||"?"));
+  if(f.type==="rival_devant") return "⚔️ "+t("{a} est devant toi cette semaine ({b} contre {c})",{a:p, b:nvPts(+f.points||0), c:nvPts(+f.moi_points||0)});
+  if(f.type==="actif"){ const n=+f.duels||0, pt=+f.points||0;
+    return "🔥 "+t(n>=2 ? "{a} a joué {b} duels ({c})" : "{a} a joué {b} duel ({c})",{a:p, b:n, c:(pt>0?"+":"")+nvPts(pt)}); }
+  return nvSvFait(f);
+}
+function nvRetourAffiche(a){
+  if(!a || typeof a!=="object" || !a.domicile || !a.exterieur) return "";
+  const c=compNom({ compKey:a.competition_cle }), d=a.at ? new Date(a.at) : null;
+  const h=d && !isNaN(d) ? d.toLocaleString(lang==="en" ? "en-GB" : "fr-FR", { weekday:"short", hour:"2-digit", minute:"2-digit" }) : "";
+  return `${c ? esc(c)+" · " : ""}<b>${esc(a.domicile)} – ${esc(a.exterieur)}</b>${h ? " · "+esc(h) : ""}`;
+}
+function nvRetourHTML(d){
+  const bouton=(id, txt, js, cls)=>`<button type="button" class="${cls}" id="${id}" style="width:100%;margin-top:10px" onclick="closeCardInfo();${js}">${txt}</button>`;
+  const plusTard=`<button type="button" class="btn ghost" id="nvRetourPlusTard" style="width:100%;margin-top:8px" onclick="closeCardInfo()">${t("Plus tard")}</button>`;
+  if(d.verrou===true) return `<div class="tiny" id="nvRetourVerrou" style="margin:6px 0 2px">🔒 ${t("Un résultat Rush t'attend.")}</div>`
+    + bouton("nvRetourJouer", "⚡ "+t("Découvrir mon résultat"), "nvOuvrirMode('reel', true)", "btn") + plusTard;
+  const F=(Array.isArray(d.faits) ? d.faits : []).map(nvRetourFait).filter(Boolean).slice(0,3);
+  const A=(Array.isArray(d.affiches) ? d.affiches : []).map(nvRetourAffiche).filter(Boolean).slice(0,2);
+  const absence = F.length ? `<div class="nv-rt-l" id="nvRetourFaits">${F.map(x=>`<div>${x}</div>`).join("")}</div>`
+    : (A.length ? `<div class="nv-rt-l" id="nvRetourAffiches">${A.map(x=>`<div>${x}</div>`).join("")}</div>` : "");
+  const sa=d.saison && typeof d.saison==="object" ? d.saison : null, o=sa && sa.objectif;
+  const obj = o && o.etat==="accessible" && +o.manque>0 ? (o.type==="titre" ? t("Encore {a} pour le titre Élite",{a:nvPts(+o.manque)})
+    : t("Encore {a} pour monter en {b}",{a:nvPts(+o.manque), b:nvSvDiv((+sa.division||7)-1)})) : "";
+  const saison = sa ? `<div class="tiny" id="nvRetourSaison">${nvSvDiv(+sa.division||7)} · ${nvPts(+sa.points||0)} · ${t(+sa.duels>=2 ? "{a} duels joués" : "{a} duel joué",{a:+sa.duels||0})}${obj ? `<br><b>${obj}</b>` : ""}</div>` : "";
+  return (absence ? `<div class="nv-rt-t">${t(F.length ? "Pendant ton absence" : "À l'affiche")}</div>${absence}` : "")
+    + `<div class="nv-rt-t">${t("Ta saison Rush t'attend")}</div>${saison}`
+    + bouton("nvRetourJouer", "⚡ "+t("Jouer un duel maintenant"), "nvOuvrirMode('reel', false, null, true)", "btn") + plusTard;
+}
+function nvRetourMontrer(){
+  const d=NVR.d; if(NVR.montre || !d || d.ok!==true || d.retour!==true || d.dernier==null || !(+d.dernier>0)) return;
+  let vu=""; try{ vu=localStorage.getItem(NVR_CLE)||""; }catch(e){}
+  if(vu===String(d.dernier) || nvRetourOccupe()) return;
+  NVR.montre=true; try{ localStorage.setItem(NVR_CLE, String(d.dernier)); }catch(e){}
+  infoModal("👋", t("Content de te revoir !"), nvRetourHTML(d), true);
+  const m=document.getElementById("cardModal"); if(m) m.dataset.retour="1";
+}
 function nvVueAccueil(){
-  if(nvRushOk()){ nvRushCharger(false); nvSuivisCharger(false); }   // ⟦ACCUEIL-SUIVIS⟧
+  if(nvRushOk()){ nvRushCharger(false); nvSuivisCharger(false); if(NVR.lu) setTimeout(nvRetourMontrer, 0); else nvRetourCharger(); }   // ⟦ACCUEIL-SUIVIS⟧ ⟦ECRAN-RETOUR⟧
   nvRangsCharger(false);   // ⟦ACCUEIL-PHRASE-MOI⟧
   const lignes=nvLignesLigues();
   const nouveau = homeTodoLoaded && !(myLeagues||[]).length;
@@ -28810,7 +29156,7 @@ function nvVueAccueil(){
   const salut = (nouveau && !((r&&r.commence)||(f&&f.commence))) ? t("Bienvenue {a}",{a:pseudo}) : t("Salut {a}",{a:pseudo});
   const hero=`<div class="nv-hero" id="nvHero"><img src="img/accueil-hero-v1.webp" width="1200" height="600" alt="" decoding="async">
       <div class="nv-voile"><div class="nv-salut">${salut}</div><div class="nv-phrase" id="nvPhrase">${nvPhrase(lignes)}</div></div></div>`;
-  return `<div class="a2-wrap a2-wrap-tight nv-acc" id="nvAccueil">${hero}${nvRushAvant(lignes) ? nvBlocRush()+(nouveau?nvInvitLigues():nvBlocLigues(lignes)) : (nouveau?nvInvitLigues():nvBlocLigues(lignes))+(nvRushOk()?nvBlocRush():"")}</div>`;   // ⟦ACCUEIL-RUSH-UNIFIE⟧
+  return `<div class="a2-wrap a2-wrap-tight nv-acc" id="nvAccueil">${hero}${regAccueilHTML()}${chbAccueilHTML()}${nvRushAvant(lignes) ? nvBlocRush()+(nouveau?nvInvitLigues():nvBlocLigues(lignes)) : (nouveau?nvInvitLigues():nvBlocLigues(lignes))+(nvRushOk()?nvBlocRush():"")}</div>`;   // ⟦ACCUEIL-RUSH-UNIFIE⟧
 }
 // Contrat avec le paquet Rush : ouvrir DIRECTEMENT le QG d'un mode (decouvrir : lancer tout de suite la découverte du résultat).
 function nvOuvrirMode(mode, decouvrir, duel, choisir){
@@ -29351,6 +29697,7 @@ function brancherRetourOAuthNatif(){
       try{
         const qs=url.split("?")[1]||""; const code=(new URLSearchParams(qs).get("code")||"").toUpperCase().trim();
         try{ const pp=new URLSearchParams(qs).get("p"); if(pp) parrNoter(pp); }catch(e){}   // ⟦PARRAINAGE-LIEN⟧
+        try{ const dd=new URLSearchParams(qs).get("d"); if(dd && typeof rddNoter==="function"){ rddNoter(dd); setTimeout(()=>{ try{ rddConsommer(); }catch(e){} }, 0); } }catch(e){}   // ⟦DEFI-DIRECT⟧
         if(code && code.length===CODE_LEN){
           pendingJoinCode=code; try{ localStorage.setItem("pl_pending_join_code",code); localStorage.removeItem("pl_pending_join_vu"); }catch(e){}   // ⟦JOIN-CODE-GARDE⟧ nouveau lien : nouveau délai
           if(S.view==="join"){ S.view=S.nav.pop()||"accueil"; }   // ⟦JOIN-CODE-GARDE⟧ déjà sur l'écran : le réafficher avec le nouveau code
