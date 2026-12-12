@@ -3096,7 +3096,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.40";
+const APP_VERSION = "v8.557.41";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -8453,7 +8453,7 @@ const EN={
   "Encore {a} pour le titre Élite":"{a} more for the Elite title", "Encore {a} pour monter en {b}":"{a} more to move up to {b}",
   "{a} duels joués":"{a} duels played", "{a} duel joué":"{a} duel played",
   "Mes suivis":"Following", "Suis tes amis":"Follow your friends", "{a} sur {b}":"{a} of {b}", "{a} suivis":"{a} followed",   // ⟦ACCUEIL-SUIVIS⟧
-  "{a} monte en {b}":"{a} moves up to {b}", "{a} descend en {b}":"{a} drops to {b}", "{a} se maintient en {b}":"{a} stays in {b}", "{a} champion Élite":"{a} Elite champion",
+  "{a} monte en {b}":"{a} moves up to {b}", "{a} descend en {b}":"{a} drops to {b}", "En Rush Réel · jusqu'à dimanche soir":"In Rush Real · until Sunday night", "{a} se maintient en {b}":"{a} stays in {b}", "{a} champion Élite":"{a} Elite champion",
   "{a} peut monter en {b}":"{a} can move up to {b}", "{a} peut être champion Élite":"{a} can be Elite champion",
   "{a} joue son maintien":"{a} plays to stay up", "Rien de neuf depuis hier":"Nothing new since yesterday",
   "🔒 Découvre ton résultat d'abord":"🔒 Reveal your result first",
@@ -28984,14 +28984,15 @@ if(typeof rsvAppeler==="function"){   // suivre / ne plus suivre / découvrir un
    « defi » = défi reçu). Paquet d'avant : « accueil » seul (déjà en liste blanche), cible ignorée. */
 function nvOuvrirAccueilRush(cible){
   if(!nvRushOk()) return;
-  const o={ ecran:"accueil" }; if(cible==="ramener" || cible==="defi") o.cible=cible;
+  const o={ ecran:"accueil" }; if(cible==="ramener" || cible==="defi" || cible==="defis") o.cible=cible;
   const deja=!!document.getElementById("rushTestCadre") && !RT.chargement;
   RT.ouvrirApres=o; openRush();
   if(deja && S.view==="rush") requestAnimationFrame(()=>rushEnvoyerOuvrir(o));
 }
-function nvOuvrirSuivis(){
+function nvOuvrirSuivis(onglet){
   if(!nvRushOk()) return;
-  const o={ ecran:"amis" }, deja=!!document.getElementById("rushTestCadre") && !RT.chargement;
+  const o={ ecran:"amis" }; if(onglet==="saison" || onglet==="semaine") o.onglet=onglet;   // 12/12 (Hervé) : « X descend en D7 » → onglet Saison
+  const deja=!!document.getElementById("rushTestCadre") && !RT.chargement;
   RT.ouvrirApres=o; openRush();
   if(deja && S.view==="rush") requestAnimationFrame(()=>rushEnvoyerOuvrir(o));
 }
@@ -29049,6 +29050,51 @@ function nvBlocSuivis(){
    2) « 🎁 Découvre ton résultat » AVEC les matchs en cours (plus jamais à leur place) ; 3) défi reçu (alerte au-dessus des blocs) ;
    4) pari posé, match pas commencé + « ⚔️ Défier un suivi sur ce match » ; 5) UNE ligne de suivis, seulement si c'est nouveau ;
    6) rien en cours : incitations (Choisis ta rencontre, défi de la semaine, défier un suivi, Ramène-les dans l'arène) ; 7) « ✅ À jour ». */
+/* ⟦DEFIS-ACCUEIL⟧ 12/12 (Hervé) — bloc « 🏅 Défis de la semaine » de l'Accueil, HORS du bloc Rush : les 3 défis (même pour tous, lundi →
+   dimanche soir), ma progression, « 1/3 » relevés ; toucher le bloc ouvre l'Accueil Rush sur la carte des défis. Serveur : rush_defi(p_lang)
+   (lecture seule). Interrupteur coupé, RPC absente ou refusée : pas de bloc. La notification du lundi (kind rush_defis_lundi) ouvre l'Accueil
+   et descend jusqu'ici. */
+NV.defis = { lu:0, enCours:false, d:null, viser:0 };
+async function nvDefisCharger(force){
+  if(!AUTH || !nvRushOk() || NV.defis.enCours) return;
+  if(!force && NV.defis.lu && Date.now()-NV.defis.lu < 120000) return;
+  NV.defis.enCours=true; let d=null;
+  try{ const r=await db.rpc("rush_defi", { p_lang: lang==="en" ? "en" : "fr" }); d=(r && !r.error && r.data && r.data.ok===true && r.data.actif===true) ? r.data : null; }catch(e){ d=null; }
+  const avant=JSON.stringify(NV.defis.d);
+  NV.defis.enCours=false; NV.defis.lu=Date.now(); NV.defis.d=d;
+  if(JSON.stringify(d)!==avant && S.view==="accueil") render();
+}
+function nvBlocDefis(){
+  if(!AUTH || !nvRushOk()) return "";
+  setTimeout(()=>nvDefisCharger(false), 0);
+  const d=NV.defis.d; if(!d) return "";
+  const D=(Array.isArray(d.defis) && d.defis.length ? d.defis : (d.defi ? [Object.assign({}, d.defi, { progres:d.progres, reussi:d.reussi })] : [])).filter(f=>f && f.titre).slice(0,3);
+  if(!D.length) return "";
+  const ok=D.filter(f=>f.reussi).length;
+  const lignes=D.map(f=>{ const c=Math.max(1,+f.cible||1), p=Math.min(c,+f.progres||0);
+    return `<div class="nv-df-l${f.reussi?" ok":""}"><span class="nv-df-t">${esc(String(f.e||"🏅"))} ${esc(String(f.titre))}</span><span class="nv-df-p">${f.reussi?"✓":esc(p+"/"+c)}</span></div>`; }).join("");
+  return `<section class="nv-bloc nv-df" id="nvBlocDefis" role="button" tabindex="0" onclick="nvOuvrirAccueilRush('defis')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();nvOuvrirAccueilRush('defis');}">
+    <div class="nv-tete"><span class="nv-titre">🏅 ${t("Défis de la semaine")}</span><span class="nv-lien">${ok}/${D.length} ›</span></div>${lignes}
+    <div class="mini muted nv-df-pied">${t("En Rush Réel · jusqu'à dimanche soir")}</div></section>`;
+}
+(function(){ try{ if(document.getElementById("nvDfStyle")) return; const st=document.createElement("style"); st.id="nvDfStyle"; st.textContent=
+  ".nv-df{cursor:pointer;border-color:rgba(251,191,36,.45);background:linear-gradient(180deg,rgba(251,191,36,.08),var(--a2-panel) 60%)}"
+  +".nv-df-l{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--a2-border);font-size:13.5px}"
+  +".nv-df-t{flex:1;min-width:0;overflow-wrap:anywhere}.nv-df-p{font-weight:700;white-space:nowrap}.nv-df-l.ok .nv-df-p{color:#5fd38a}.nv-df-pied{margin-top:6px}";
+  document.head.appendChild(st); }catch(e){} })();
+const RDL={ at:0 };
+function nvDefisViser(){
+  if(!RDL.at) return; if(Date.now()-RDL.at > 20000){ RDL.at=0; return; }
+  const el=document.getElementById("nvBlocDefis");
+  if(el && S.view==="accueil"){ RDL.at=0; try{ el.scrollIntoView({ block:"center", behavior:"smooth" }); }catch(e){} return; }
+  setTimeout(nvDefisViser, 400);
+}
+const rushNotifNatifDefisOrigine = (typeof rushNotifNatif==="function") ? rushNotifNatif : null;
+if(rushNotifNatifDefisOrigine) rushNotifNatif = function(a){
+  const d=(a && a.notification && a.notification.data) || null;
+  if(d && d.kind==="rush_defis_lundi"){ RDL.at=Date.now(); setTimeout(()=>{ try{ nvDefisCharger(true); nvDefisViser(); }catch(e){} }, 0); return true; }   // après goAccueil() du listener
+  return rushNotifNatifDefisOrigine.apply(this, arguments);
+};
 function nvBlocRush(){
   const r=nvRushMode("reel"), f=nvRushMode("fictif"), lu=!!NV.rush.lu;
   if(lu && r && f && !r.commence && !f.commence) return nvInvitRush();
@@ -29142,9 +29188,9 @@ function nvLigneSuivisNeuf(d){
   if(an) return nvRlLigne("nvBlocSuivis", "👥 "+(an.n===1 && an.pseudos[0] ? t("{a} joue à Rush, ajouté à tes suivis",{a:esc(String(an.pseudos[0]))}) : t("{n} joueurs de tes ligues ajoutés à tes suivis",{n:an.n})), "", "nvOuvrirSuivis()", "", 'data-sv="fil"');
   const r=d.rival;
   if(r && typeof r==="object" && typeof r.pseudo==="string" && r.pseudo && r.passe_recent===true && (+r.points||0)>(+r.moi_points||0))
-    return nvRlLigne("nvBlocSuivis", "⚔️ "+t("{a} te passe devant",{a:esc(r.pseudo)}), nvPts(+r.points||0)+" / "+nvPts(+r.moi_points||0), "nvOuvrirSuivis()", "chaud", 'data-sv="fil"');
+    return nvRlLigne("nvBlocSuivis", "⚔️ "+t("{a} te passe devant",{a:esc(r.pseudo)}), nvPts(+r.points||0)+" / "+nvPts(+r.moi_points||0), "nvOuvrirSuivis('semaine')", "chaud", 'data-sv="fil"');
   const fait=(Array.isArray(d.faits) ? d.faits.map(nvSvFait).filter(Boolean)[0] : "") || "";
-  return fait ? nvRlLigne("nvBlocSuivis", "👥 "+fait, "", "nvOuvrirSuivis()", "", 'data-sv="fil"') : "";
+  return fait ? nvRlLigne("nvBlocSuivis", "👥 "+fait, "", "nvOuvrirSuivis('saison')", "", 'data-sv="fil"') : "";   // 12/12 : montée / descente / titre = la saison
 }
 function nvLigneDefierSuivi(d){
   if(!NV.dd.actif || !d || d.verrou===true || !(+d.suivis>0)) return "";
@@ -29312,7 +29358,7 @@ function nvVueAccueil(){
   const salut = (nouveau && !((r&&r.commence)||(f&&f.commence))) ? t("Bienvenue {a}",{a:pseudo}) : t("Salut {a}",{a:pseudo});
   const hero=`<div class="nv-hero" id="nvHero"><img src="img/accueil-hero-v1.webp" width="1200" height="600" alt="" decoding="async">
       <div class="nv-voile"><div class="nv-salut">${salut}</div><div class="nv-phrase" id="nvPhrase">${nvPhrase(lignes)}</div></div></div>`;
-  return `<div class="a2-wrap a2-wrap-tight nv-acc" id="nvAccueil">${hero}${regAccueilHTML()}${chbAccueilHTML()}${nvDefiRecuHTML()}${nvRushAvant(lignes) ? nvBlocRush()+(nouveau?nvInvitLigues():nvBlocLigues(lignes)) : (nouveau?nvInvitLigues():nvBlocLigues(lignes))+(nvRushOk()?nvBlocRush():"")}</div>`;   // ⟦ACCUEIL-RUSH-UNIFIE⟧
+  return `<div class="a2-wrap a2-wrap-tight nv-acc" id="nvAccueil">${hero}${regAccueilHTML()}${chbAccueilHTML()}${nvDefiRecuHTML()}${nvRushAvant(lignes) ? nvBlocRush()+(nouveau?nvInvitLigues():nvBlocLigues(lignes)) : (nouveau?nvInvitLigues():nvBlocLigues(lignes))+(nvRushOk()?nvBlocRush():"")}${nvBlocDefis()}</div>`;   // ⟦ACCUEIL-RUSH-UNIFIE⟧ ; 12/12 : + Défis de la semaine
 }
 // Contrat avec le paquet Rush : ouvrir DIRECTEMENT le QG d'un mode (decouvrir : lancer tout de suite la découverte du résultat).
 function nvOuvrirMode(mode, decouvrir, duel, choisir){
@@ -29333,11 +29379,12 @@ rushEnvoyerOuvrir = function(ecran){
     try{ if(RT.fenetre) RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"ouvrir", v:1, ecran:"bilan", mode:ecran.mode, saison:String(ecran.saison), retour:ecran.retour==="palmares"?"palmares":null }, "*"); }catch(e){}
     return; }
   if(ecran.ecran==="accueil"){   // ⟦LIENS-ACCUEIL⟧ 12/12 : Accueil Rush + carte visée (liste blanche)
-    const c=(ecran.cible==="ramener" || ecran.cible==="defi") ? ecran.cible : null;
+    const c=(ecran.cible==="ramener" || ecran.cible==="defi" || ecran.cible==="defis") ? ecran.cible : null;
     try{ if(RT.fenetre) RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"ouvrir", v:1, ecran:"accueil", ...(c ? { cible:c } : {}) }, "*"); }catch(e){}
     return; }
   if(ecran.ecran==="amis"){   // ⟦ACCUEIL-SUIVIS⟧ 02/11 : page « Mes suivis » (un paquet d'avant l'ignore : Accueil Rush)
-    try{ if(RT.fenetre) RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"ouvrir", v:1, ecran:"amis" }, "*"); }catch(e){}
+    const og=(ecran.onglet==="saison" || ecran.onglet==="semaine") ? ecran.onglet : null;   // 12/12 : onglet voulu
+    try{ if(RT.fenetre) RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"ouvrir", v:1, ecran:"amis", ...(og ? { onglet:og } : {}) }, "*"); }catch(e){}
     return; }
   if(ecran.ecran!=="mode" || (ecran.mode!=="reel" && ecran.mode!=="fictif")) return;   // liste blanche
   try{ if(RT.fenetre) RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"ouvrir", v:1, ecran:"mode", mode:ecran.mode, decouvrir:ecran.decouvrir===true, ...(ecran.duel ? { duel:ecran.duel } : {}), ...(ecran.choisir===true ? { choisir:true } : {}) }, "*"); }catch(e){}   // origine opaque : "*" ; ⟦ACCUEIL-CHOISIR⟧
