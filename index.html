@@ -3096,7 +3096,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.43";
+const APP_VERSION = "v8.557.44";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -29102,17 +29102,19 @@ function nvBlocRush(){
   let ligne="";
   if(r && r.live){   // 1) un match par ligne, chacun son direct, chacun ouvre son duel (où l'on chambre)
     const L=r.lives && r.lives.length ? r.lives : [{ id:null, rencontre:r.rencontre, rid:r.rid, sport:r.sport, ko:r.ko, duelLive:r.duelLive, adversaire:null }];
-    ligne+=L.map((x,i)=>`<button type="button" class="nv-act live" id="nvRushAction${i?i+1:""}" data-nv-rush="live"${x.id?` data-engagement="${esc(x.id)}"`:""} onclick="nvOuvrirMode('reel',false${x.id?`,'${esc(x.id)}'`:""})"><span class="nv-pt"></span><span class="nv-t">${esc(x.rencontre||t("Duel en cours"))}${x.adversaire?`<span class="nv-adv"> · ${t("contre {a}",{a:esc(x.adversaire)})} 😏</span>`:""}</span><span class="nv-q"${i?"":` id="nvRushDirect"`} data-rid="${esc(x.rid||"")}">${esc(nvRushDirect(x))}</span></button>`).join("");
+    ligne+=L.map((x,i)=>`<button type="button" class="nv-act live" id="nvRushAction${i?i+1:""}" data-nv-rush="live"${x.id?` data-engagement="${esc(x.id)}"`:""} onclick="nvOuvrirMode('reel',false${x.id?`,'${esc(x.id)}'`:""})"><span class="nv-pt"></span><span class="nv-t">${esc(x.rencontre||t("Duel en cours"))}${x.adversaire?`<span class="nv-adv"> · ${t("contre {a}",{a:esc(x.adversaire)})}${nvDdApparie(x.id)?` <span class="nv-dd" data-dd="1">⚔️ ${t("défi")}</span>`:""} 😏</span>`:""}</span><span class="nv-q"${i?"":` id="nvRushDirect"`} data-rid="${esc(x.rid||"")}">${esc(nvRushDirect(x))}</span></button>`).join("");
   }
   if(r && r.aDecouvrir)   // 2) bug du 11/12 : un match terminé ne cache plus les autres matchs en cours
     ligne+=`<button type="button" class="nv-act dec" id="${r.live?"nvRushDecouvrir":"nvRushAction"}" data-nv-rush="decouvrir" onclick="nvOuvrirMode('reel',true)"><span class="nv-pt"></span><span class="nv-t">🎁 ${r.nbADecouvrir>1 ? t("Découvre tes résultats") : t("Découvre ton résultat")}</span>${NV_CHEV}</button>`;
   const av=(r && r.avants) || [];
   if(av.length){   // 4) pari posé, match pas commencé
     const acc=NV.dd.acceptes||[];
+    // ⟦DEFI-APPARIE⟧ 12/12 : un défi reçu sur un match où je viens de parier n'est pas encore marqué « relevé » → relecture (15 s mini)
+    if(av.some(x=>(NV.dd.recus||[]).some(y=>y.rencontre && String(y.rencontre.id)===x.rid)) && Date.now()-(NV.dd.lu||0)>15000) setTimeout(()=>nvDdCharger(true),0);
     ligne+=av.map((x,i)=>{ const dd=acc.find(y=>y.rencontre && String(y.rencontre.id)===x.rid);
-      const g = dd ? `✓ ${t("Duel contre {a}",{a:esc(String(dd.de||"?"))})} · ${esc(x.rencontre)}` : `⏳ ${esc(x.rencontre)}`;
+      const g = dd ? `⚔️ ${t("Défi de {a} relevé",{a:esc(String(dd.de||"?"))})} · ${esc(x.rencontre)}` : `⏳ ${esc(x.rencontre)}`;
       return `<button type="button" class="nv-act avant" id="nvRushAvant${i?i+1:""}" data-nv-rush="avant" data-engagement="${esc(x.id)}" onclick="nvOuvrirMode('reel',false,'${esc(x.id)}')"><span class="nv-t">${g}</span><span class="nv-q">${x.ko?esc(nvHeure(x.ko)):""}</span></button>`; }).join("")
-      + (NV.dd.actif ? nvRlLigne("nvRushDefierMatch", "⚔️ "+t("Défier un suivi sur ce match"), "", `nvOuvrirMode('reel',false,'${esc(av[0].id)}')`) : "");
+      + nvDdLienDefier(av);
   }
   const enJeu=!!(r && (r.live || r.aDecouvrir || av.length));
   if(!enJeu && r && r.commence && r.peutChoisir)   // 6) incitation principale
@@ -29132,7 +29134,16 @@ function nvBlocRush(){
    Au-dessus des blocs : « ⚔️ Karim te défie · PSG – OM » quand un défi direct m'attend (rush_defis_directs → Accueil Rush, où on le relève).
    Serveur coupé / refusé / d'avant : la ligne ou l'alerte disparaît. */
 NV.defi={ lu:0, enCours:false, d:null };
-NV.dd={ lu:0, enCours:false, recus:[], acceptes:[], actif:false };
+NV.dd={ lu:0, enCours:false, recus:[], acceptes:[], actif:false, apparies:[], envoyes:[], reste:0 };
+function nvDdApparie(engId){ return !!engId && (NV.dd.apparies||[]).some(x=>String(x.engagement)===String(engId)); }
+/* ⟦DEFI-APPARIE⟧ 12/12 (Hervé : « on me propose de défier quelqu'un sur un match mais je ne vois pas lequel ») : le lien nomme le match ;
+   premier match à venir SANS défi (ni relevé, ni envoyé en attente) ; rien s'il n'en reste aucun ou si les 3 défis de la semaine sont pris. */
+function nvDdLienDefier(av){
+  if(!NV.dd.actif || !(NV.dd.reste>0)) return "";
+  const acc=NV.dd.acceptes||[], env=NV.dd.envoyes||[];
+  const x=(av||[]).find(m=>m && m.rid && !env.includes(m.rid) && !acc.some(y=>y.rencontre && String(y.rencontre.id)===m.rid));
+  return x ? nvRlLigne("nvRushDefierMatch", "⚔️ "+t("Défier un suivi sur {m}",{m:esc(x.rencontre)}), "", `nvOuvrirMode('reel',false,'${esc(x.id)}')`) : "";
+}
 NV.ra={ lu:0, enCours:false, joueurs:[] };   // ⟦A-RAMENER⟧ 11/12 : « 🔔 Ramène-les dans l'arène »
 async function nvRaCharger(force){
   if(!AUTH || !AUTH.name || NV.ra.enCours || (!force && NV.ra.lu && Date.now()-NV.ra.lu<300000)) return;
@@ -29160,8 +29171,13 @@ async function nvDdCharger(force){
   const R0=(r && r.ok===true && r.actif===true && Array.isArray(r.recus)) ? r.recus.filter(x=>x && x.rencontre && x.rencontre.ouverte===true) : [];
   const L=R0.filter(x=>x.moi_engage!==true), A=R0.filter(x=>x.moi_engage===true);   // ⟦ACCUEIL-CONTEXTUEL⟧ acceptés : « ✓ Duel contre Julie »
   const actif=!!(r && r.ok===true && r.actif===true);
-  const avant=JSON.stringify([NV.dd.recus,NV.dd.acceptes,NV.dd.actif]); NV.dd.recus=L; NV.dd.acceptes=A; NV.dd.actif=actif;
-  if(JSON.stringify([L,A,actif])!==avant && S.view==="accueil") render();
+  // ⟦DEFI-APPARIE⟧ 12/12 : duels issus d'un défi (après le coup d'envoi), défis envoyés en attente, défis restants cette semaine
+  const P=(r && Array.isArray(r.apparies)) ? r.apparies.filter(x=>x && x.engagement) : [];
+  const EV=(r && Array.isArray(r.envoyes)) ? r.envoyes.filter(x=>x && x.statut==="en_attente" && x.rencontre).map(x=>String(x.rencontre.id)) : [];
+  const RS=(r && r.ok===true) ? Math.max(0,(+r.max||3)-(+r.envoyes_semaine||0)) : 0;
+  const avant=JSON.stringify([NV.dd.recus,NV.dd.acceptes,NV.dd.actif,NV.dd.apparies,NV.dd.envoyes,NV.dd.reste]); NV.dd.recus=L; NV.dd.acceptes=A; NV.dd.actif=actif;
+  NV.dd.apparies=P; NV.dd.envoyes=EV; NV.dd.reste=RS;
+  if(JSON.stringify([L,A,actif,P,EV,RS])!==avant && S.view==="accueil") render();
 }
 function nvDefiRecuHTML(){
   if(!nvRushOk()) return ""; const L=NV.dd.recus||[], x=L[0]; if(!x) return "";
@@ -29213,7 +29229,7 @@ Object.assign(EN, {
   "Rivaux":"Rivals", "Choisis tes rivaux":"Pick your rivals", "{a} vient de passer devant":"{a} just overtook you", "{a} devant de {b}":"{a} ahead by {b}",
   "à égalité avec {a}":"level with {a}", "devant {a} de {b}":"ahead of {a} by {b}", "Défi":"Challenge", "relevé":"done", "Suivis":"Following",
   "{a} te défie":"{a} challenges you", "{a} te propose un duel":"{a} offers you a duel", "Relever":"Accept",
-  "contre {a}":"vs {a}", "Duel contre {a}":"Duel vs {a}", "Défier un suivi sur ce match":"Challenge a follow on this match",
+  "contre {a}":"vs {a}", "Duel contre {a}":"Duel vs {a}", "Défier un suivi sur ce match":"Challenge a follow on this match", "Défier un suivi sur {m}":"Challenge a follow on {m}", "Défi de {a} relevé":"{a}'s challenge accepted", "défi":"challenge",
   "{a} défis en cours":"{a} challenges on", "{a} te passe devant":"{a} overtakes you", "Défie un de tes suivis":"Challenge one of your follows",
   "Ramène-les dans l'arène":"Bring them back to the arena",
 });
