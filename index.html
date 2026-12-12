@@ -3096,7 +3096,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.38";
+const APP_VERSION = "v8.557.39";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -28979,6 +28979,16 @@ if(typeof rsvAppeler==="function"){   // suivre / ne plus suivre / découvrir un
     return p;
   };
 }
+/* ⟦LIENS-ACCUEIL⟧ 12/12 (Hervé) : une ligne de l'Accueil ouvre TOUJOURS sa destination, jamais l'écran laissé ouvert dans Rush
+   (fiche d'un duel restée ouverte…) : Accueil Rush, fenêtres fermées, puis la carte visée (« ramener » = Ramène-les dans l'arène,
+   « defi » = défi reçu). Paquet d'avant : « accueil » seul (déjà en liste blanche), cible ignorée. */
+function nvOuvrirAccueilRush(cible){
+  if(!nvRushOk()) return;
+  const o={ ecran:"accueil" }; if(cible==="ramener" || cible==="defi") o.cible=cible;
+  const deja=!!document.getElementById("rushTestCadre") && !RT.chargement;
+  RT.ouvrirApres=o; openRush();
+  if(deja && S.view==="rush") requestAnimationFrame(()=>rushEnvoyerOuvrir(o));
+}
 function nvOuvrirSuivis(){
   if(!nvRushOk()) return;
   const o={ ecran:"amis" }, deja=!!document.getElementById("rushTestCadre") && !RT.chargement;
@@ -29042,7 +29052,7 @@ function nvBlocSuivis(){
 function nvBlocRush(){
   const r=nvRushMode("reel"), f=nvRushMode("fictif"), lu=!!NV.rush.lu;
   if(lu && r && f && !r.commence && !f.commence) return nvInvitRush();
-  const tete=`<div class="nv-tete"><span class="nv-titre vi">${NV_RUSH_SVG}${t("Rush")}</span><button type="button" class="nv-lien" onclick="openRush()">${t("Accueil Rush")} ›</button></div>`;
+  const tete=`<div class="nv-tete"><span class="nv-titre vi">${NV_RUSH_SVG}${t("Rush")}</span><button type="button" class="nv-lien" onclick="nvOuvrirAccueilRush()">${t("Accueil Rush")} ›</button></div>`;
   let ligne="";
   if(r && r.live){   // 1) un match par ligne, chacun son direct, chacun ouvre son duel (où l'on chambre)
     const L=r.lives && r.lives.length ? r.lives : [{ id:null, rencontre:r.rencontre, rid:r.rid, sport:r.sport, ko:r.ko, duelLive:r.duelLive, adversaire:null }];
@@ -29112,7 +29122,7 @@ function nvDefiRecuHTML(){
   const R=x.rencontre, m=(R.domicile && R.exterieur) ? esc(R.domicile)+" – "+esc(R.exterieur) : "";
   // ⟦REFONTE-RUSH⟧ 11/12 (Hervé) : « ⚔️ Julie te propose un duel · Lens – Lille · sam. 21:00 » + « Relever »
   const ko=Date.parse(R.coup_envoi||"")||null;
-  return `<button type="button" class="box nv-ddr" id="nvDefiRecu" onclick="openRush()"><span class="nv-t">⚔️ <b>${t("{a} te propose un duel",{a:esc(String(x.de||"?"))})}</b>${m?` · ${m}`:""}${ko?` · ${esc(nvHeure(ko))}`:""}${L.length>1?` <span class="muted">+${L.length-1}</span>`:""}</span><span class="nv-ddr-b">${t("Relever")}</span></button>`;
+  return `<button type="button" class="box nv-ddr" id="nvDefiRecu" onclick="nvOuvrirAccueilRush('defi')"><span class="nv-t">⚔️ <b>${t("{a} te propose un duel",{a:esc(String(x.de||"?"))})}</b>${m?` · ${m}`:""}${ko?` · ${esc(nvHeure(ko))}`:""}${L.length>1?` <span class="muted">+${L.length-1}</span>`:""}</span><span class="nv-ddr-b">${t("Relever")}</span></button>`;
 }
 function nvRlLigne(id, g, dr, clic, cls, attr){
   return `<button type="button" class="nv-rl-l${cls?" "+cls:""}" id="${id}"${attr?" "+attr:""} onclick="${clic}"><span class="nv-rl-g">${g}</span>${dr?`<span class="nv-rl-d">${dr}</span>`:""}${NV_CHEV}</button>`;
@@ -29143,7 +29153,7 @@ function nvLigneDefierSuivi(d){
 function nvLigneRamener(){
   nvRaCharger(false);
   const L=NV.ra.joueurs||[]; if(!NV.dd.actif || !L.length) return "";
-  return nvRlLigne("nvLigneRamener", "🔔 "+t("Ramène-les dans l'arène"), esc(L.slice(0,2).join(", "))+(L.length>2?" +"+(L.length-2):""), "openRush()");
+  return nvRlLigne("nvLigneRamener", "🔔 "+t("Ramène-les dans l'arène"), esc(L.slice(0,2).join(", "))+(L.length>2?" +"+(L.length-2):""), "nvOuvrirAccueilRush('ramener')");
 }
 (function(){ try{ if(document.getElementById("nvRlStyle")) return; const st=document.createElement("style"); st.id="nvRlStyle"; st.textContent=
   ".nv-rl{margin-top:6px}.nv-rl-l{display:flex;align-items:center;gap:8px;width:100%;min-height:42px;padding:8px 2px;border:0;border-top:1px solid var(--a2-border);background:transparent;color:inherit;font:inherit;font-size:13.5px;text-align:left;cursor:pointer}"
@@ -29321,6 +29331,10 @@ rushEnvoyerOuvrir = function(ecran){
   if(ecran.ecran==="bilan"){   // 25/10 : bilan d'une saison Rush depuis Palmarès › Moi (liste blanche)
     if((ecran.mode!=="reel" && ecran.mode!=="fictif") || !SPR_UUID.test(String(ecran.saison||""))) return;
     try{ if(RT.fenetre) RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"ouvrir", v:1, ecran:"bilan", mode:ecran.mode, saison:String(ecran.saison), retour:ecran.retour==="palmares"?"palmares":null }, "*"); }catch(e){}
+    return; }
+  if(ecran.ecran==="accueil"){   // ⟦LIENS-ACCUEIL⟧ 12/12 : Accueil Rush + carte visée (liste blanche)
+    const c=(ecran.cible==="ramener" || ecran.cible==="defi") ? ecran.cible : null;
+    try{ if(RT.fenetre) RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"ouvrir", v:1, ecran:"accueil", ...(c ? { cible:c } : {}) }, "*"); }catch(e){}
     return; }
   if(ecran.ecran==="amis"){   // ⟦ACCUEIL-SUIVIS⟧ 02/11 : page « Mes suivis » (un paquet d'avant l'ignore : Accueil Rush)
     try{ if(RT.fenetre) RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"ouvrir", v:1, ecran:"amis" }, "*"); }catch(e){}
