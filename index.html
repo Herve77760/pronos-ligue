@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.48";
+const APP_VERSION = "v8.557.49";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -3152,7 +3152,7 @@ const APP_VERSION = "v8.557.48";
    rien. La recherche de mise à jour elle-même est plus bas (verifierMajAppli). */
 try{ const U=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.CapacitorUpdater;
   if(U&&U.notifyAppReady&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()){ U.notifyAppReady().catch(()=>{});
-    setTimeout(()=>{ try{ verifierMajAppli(true); }catch(e){} }, 8000); } }catch(e){}   // recherche au démarrage, connecté ou non (au retour au premier plan : brancherPingActivite)
+    setTimeout(()=>{ try{ verifierMajAppli(true); }catch(e){} }, 500); } }catch(e){}   // recherche au démarrage, connecté ou non (au retour au premier plan : brancherPingActivite) — ⟦MAJ-FIABLE⟧ 13/12 : 0,5 s au lieu de 8 s
 // ⚠️ Lot Nuit (demandé par Hervé, 2026-09-12) — interrupteur UNIQUE du "· prototype de test ·" du
 // pied de page (cf. son usage plus bas) : `true` tant que Tactizo reste en phase de test, `false`
 // au go-live pour passer proprement à "Tactizo · vX" sans toucher à rien d'autre.
@@ -9329,7 +9329,9 @@ async function pingActivite(){
     pingActiviteAt=maintenant;
     try{ localStorage.setItem(PING_ACTIVITE_CLE, String(maintenant)); }catch(e){}
     const id=await infoAppli();
-    await q(db.rpc("touch_activity",{p_platform:plateformeActivite(), p_app_version:id.version, p_build:id.build}));
+    // ⟦MAJ-FIABLE⟧ 13/12 : sur l'appli, « build+version du jeu » (ex. 12+v8.557.49) — la version native seule (8.557) ne dit pas si la
+    // mise à jour à chaud est arrivée. last_build n'est qu'affiché (admin), aucune règle ne le lit ; last_app_version reste inchangé.
+    await q(db.rpc("touch_activity",{p_platform:plateformeActivite(), p_app_version:id.version, p_build:id.build!=null?(id.build+"+"+APP_VERSION):null}));
   }catch(e){}                                           // best-effort, muet par construction
 }
 /* ⚠️ v8.538 (10/10/2026, validé par Hervé — prérequis de l'étape 6 du Lot 0A) — VERSION MINIMALE RELUE AUSSI APRÈS LA
@@ -9355,7 +9357,7 @@ async function verifierVersionMin(force){
 }
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD DU JEU (natif, build 11+ ; module @capgo/capacitor-updater en mode manuel,
    sans le service Capgo : statsUrl/updateUrl vides dans mobile/capacitor.config.json). Au démarrage puis au retour au premier
-   plan (au plus une fois par 30 min), lit https://tactizo.com/maj/manifeste.json ; si une version PLUS RÉCENTE que ce paquet
+   plan (⟦MAJ-FIABLE⟧ 13/12 : à chaque retour, garde de 60 s), lit https://tactizo.com/maj/manifeste.json ; si une version PLUS RÉCENTE que ce paquet
    y est annoncée, la télécharge en arrière-plan et la programme pour la prochaine mise en arrière-plan / relance (`next`) :
    jamais d'interruption en pleine partie. DIFFÉRENTIEL : le manifeste liste chaque fichier (chiffré à part) avec son empreinte
    signée ; le module reprend tel quel tout fichier identique déjà présent (build ou mise à jour précédente) et ne télécharge
@@ -9371,10 +9373,16 @@ const MAJ_MANIFESTE_URL="https://tactizo.com/maj/manifeste.json", MAJ_ZIP_PREFIX
 function majCmp(a,b){ const A=String(a||"").replace(/^v/,"").split(".").map(n=>parseInt(n,10)||0), B=String(b||"").replace(/^v/,"").split(".").map(n=>parseInt(n,10)||0);
   for(let i=0;i<Math.max(A.length,B.length);i++){ const d=(A[i]||0)-(B[i]||0); if(d) return d>0?1:-1; } return 0; }
 let _majLu=0, _majEnCours=false;
+/* ⟦MAJ-FIABLE⟧ 13/12/2026 (Hervé : « dès qu'un joueur ouvre, ça regarde, et la mise à jour est là quand il revient, sans fermer l'appli ») :
+   recherche à CHAQUE ouverture / retour (garde de 60 s contre les doubles déclencheurs, au lieu de 30 min) ; un téléchargement qui ne
+   répond plus au bout de 2 min (appli passée en arrière-plan pendant le téléchargement…) libère le verrou : il est relancé au retour
+   suivant au lieu de bloquer toute recherche jusqu'à une fermeture complète de l'appli. */
+const MAJ_GARDE_MS=60*1000, MAJ_DL_MAX_MS=2*60*1000;
+function majAvecDelai(p, ms){ return Promise.race([p, new Promise((_,rej)=>setTimeout(()=>rej(new Error("maj_delai")), ms))]); }
 async function verifierMajAppli(force){
   if(!estNatif()) return;
   const U=window.Capacitor.Plugins&&window.Capacitor.Plugins.CapacitorUpdater; if(!U||!U.download||!U.next||!U.list) return;
-  const maintenant=Date.now(); if(_majEnCours || (!force && maintenant-_majLu<30*60000)) return; _majLu=maintenant; _majEnCours=true;
+  const maintenant=Date.now(); if(_majEnCours || (!force && maintenant-_majLu<MAJ_GARDE_MS)) return; _majLu=maintenant; _majEnCours=true;
   try{
     const r=await fetch(MAJ_MANIFESTE_URL+"?t="+maintenant,{cache:"no-store"}); if(!r.ok) return;
     const m=await r.json(), pf=(window.Capacitor.getPlatform&&window.Capacitor.getPlatform())||"";
@@ -9386,7 +9394,7 @@ async function verifierMajAppli(force){
     const L=((await U.list())||{}).bundles||[];
     if(L.some(b=>b.version===m.version && b.status==="error")) return;               // a déjà échoué : on ne retente pas
     let b=L.find(x=>x.version===m.version && (x.status==="success"||x.status==="pending"))||null;
-    if(!b) b=await U.download({ url:MAJ_MANIFESTE_URL, version:m.version, sessionKey:m.session_key, manifest:m.fichiers });   // différentiel : seuls les fichiers modifiés sont téléchargés
+    if(!b) b=await majAvecDelai(U.download({ url:MAJ_MANIFESTE_URL, version:m.version, sessionKey:m.session_key, manifest:m.fichiers }), MAJ_DL_MAX_MS);   // différentiel : seuls les fichiers modifiés sont téléchargés
     if(b && b.id) await U.next({ id:b.id });                                         // appliquée à la prochaine mise en arrière-plan
   }catch(e){} finally{ _majEnCours=false; }
 }
