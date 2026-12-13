@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.46";
+const APP_VERSION = "v8.557.47";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -24452,7 +24452,7 @@ function spv2PeriodeHTML(){
 function spv2FiltresHTML(page,pop){
   const seg=(g,v,ic,lab)=>`<button type="button" class="${SPV2[g]===v?"on":""}" aria-pressed="${SPV2[g]===v}" data-g="${g}" data-v="${v}" onclick="spv2Filtre('${g}','${v}')"><span class="ico">${ic} </span>${esc(lab)}</button>`;
   return `<div class="spv2-flt"${pop?"":' id="spv2Filtres"'}>
-    <div class="spv2-seg jeu" role="group" aria-label="${esc(t("Jeu"))}">${seg("jeu","tout","✦",t("Tout Tactizo"))}${seg("jeu","ligues","🏆",t("Ligues"))}${seg("jeu","rush","⚡",t("Rush"))}</div>
+    <div class="spv2-seg jeu" role="group" aria-label="${esc(t("Jeu"))}">${seg("jeu","tout","✦",t("Tout Tactizo"))}${seg("jeu","rush","⚡",t("Rush"))}${seg("jeu","ligues","🏆",t("Ligues"))}</div>
     <div class="spv2-seg type" role="group" aria-label="${esc(t("Type de rencontres"))}">${seg("type","tout","🔀",t("Tout"))}${seg("type","reel","📡",t("Réel"))}${seg("type","fictif","🎲",t("Fictif"))}</div>
     <div class="spv2-note">${esc(spv2Perimetre())}<span class="spv2-i" role="button" aria-label="${esc(t("Réel et Fictif"))}" onclick="spv2InfoVocab()">ⓘ</span></div>
     ${(page==="stats" && !pop)?spv2PeriodeHTML():""}</div>`; }
@@ -24564,6 +24564,7 @@ function spv2PalmMoi(){
   const estTitre=s=>s.compte && s.rank===1, estPodium=s=>s.compte && s.rank>=1 && s.rank<=3 && !(s.solo && s.rank>1);
   const seasons=avecL?(M.seasons||[]).filter(s=>garde(s.id)):[], tro=seasons.filter(estPodium), nT=seasons.filter(estTitre).length;
   let h=(hero?hero.outerHTML:"")+`<div class="a2-palm-eyebrow">${t("Mes trophées")}</div>`;
+  h+=rushF.map(f=>spv2RushPrep(f,"trophees")).join("");   // ⟦RUSH-DABORD⟧ 13/12 (Hervé) : Rush avant Ligues
   if(avecL){
     h+=`<div class="spv2-fam" data-famille="ligues"><div class="ft">${spv2FamTag("ligues")}</div><div class="spv2-cab">
       <div><b data-k="saisons" data-v="${seasons.length}">${seasons.length}</b><span>${t("Ligues terminées")}</span></div>
@@ -24575,8 +24576,8 @@ function spv2PalmMoi(){
     } else h+=`<div class="mini muted" style="margin:2px">${t("Ton premier trophée t'attend.")}</div>`;
     h+=`</div>`;
   }
-  h+=rushF.map(f=>spv2RushPrep(f,"trophees")).join("");
   h+=`<div class="a2-palm-eyebrow" style="margin-top:20px">${t("Historique")}</div>`;
+  h+=rushF.map(f=>spv2RushPrep(f,"historique")).join("");   // ⟦RUSH-DABORD⟧
   if(avecL){
     // Lignes « Mes saisons » ACTUELLES (même rendu, même réouverture openOldSeason → classement final, bilan, partage).
     const rows=[...tp.content.querySelectorAll(".a2-season-row")].filter(r=>{ const m=(r.getAttribute("onclick")||"").match(/openOldSeason\('([^']+)'\)/); return !!m && garde(m[1]); });
@@ -24584,7 +24585,6 @@ function spv2PalmMoi(){
     h+=rows.length?`<div data-famille="ligues">${rows.map(r=>r.outerHTML).join("")}</div><div class="mini muted spv2-note2">${t("Touche une ligue pour rouvrir son classement final et son bilan, et le partager.")}</div>`
       :`<div class="a2-empty-state"><div class="a2-empty-state-title">${t("Aucune saison terminée pour l'instant.")}</div><div class="a2-empty-state-sub">${t("Ton premier trophée t'attend.")}</div></div>`;
   }
-  h+=rushF.map(f=>spv2RushPrep(f,"historique")).join("");
   return h; }
 function spv2RecLigues(){
   const tp=document.createElement("template"); tp.innerHTML=viewPalmaresRecords();   // classements ACTUELS, dossier du Type choisi
@@ -29079,6 +29079,7 @@ function nvSuivisPhrase(){
   }
 }
 function nvRushAvant(lignes){   // bloc Rush AVANT les Ligues ?
+  return nvRushOk();   // ⟦RUSH-DABORD⟧ 13/12 (Hervé : « Rush avant Ligue ») : TOUJOURS Rush d'abord ; ancienne règle ci-dessous, inactive
   if(!nvRushOk() || !homeTodoLoaded || lignes.length) return false;   // une action en Ligues : les Ligues d'abord
   const r=nvRushMode("reel"), f=nvRushMode("fictif");
   if(!((r&&r.commence)||(f&&f.commence))) return false;                 // carte d'invitation Rush : après les Ligues
