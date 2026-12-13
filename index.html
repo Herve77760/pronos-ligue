@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.47";
+const APP_VERSION = "v8.557.48";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -28731,6 +28731,13 @@ function nvP4Rush(){ try{ return typeof p4Rush==="function" && p4Rush()===true; 
   ".nv-act .nv-q{font-size:12px;color:var(--a2-muted);text-align:right;flex:0 1 auto;max-width:45%;overflow-wrap:anywhere}",
   ".nv-act.urg .nv-q{color:var(--a2-brass-light)} .nv-act.live .nv-q{color:var(--a2-red)}",
   ".nv-chev{width:14px;height:14px;flex:0 0 auto;fill:none;stroke:var(--a2-muted);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}",
+  /* ⟦ACCUEIL-LIGUES-DIRECT⟧ 13/12 : ligue avec mes matchs en cours */
+  ".nv-act.nv-ldirect{flex-wrap:wrap;row-gap:4px} .nv-ldirect .nv-t{font-weight:700} .nv-ldirect .nv-t::before{content:'🔴 '}",
+  ".nv-ldirect .nv-adv{font-weight:400;color:var(--a2-muted)}",
+  ".nv-lms{flex-basis:100%;display:flex;flex-direction:column;gap:3px;padding-left:18px;box-sizing:border-box}",
+  ".nv-lm{display:flex;align-items:center;gap:8px;font-size:12.5px}",
+  ".nv-lm-m{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--a2-muted)}",
+  ".nv-lm-s{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--a2-ink)} .nv-lm-e{flex:none;font-size:11px}",
   /* 23/10 (Hervé, maquette D) : une ACTION à faire = bouton teinté (or en Ligues, violet en Rush), texte en gras, 👉 et flèche ;
      une ligue en règle = ligne discrète avec ✅ (plus de point gris) */
   "#nvBlocLigues .nv-act:not(.att),#nvBlocRush .nv-act{margin:8px 0 4px;padding:10px 12px;border:1px solid rgba(236,211,130,.55);border-radius:12px;background:rgba(205,164,58,.16)}",
@@ -28739,6 +28746,9 @@ function nvP4Rush(){ try{ return typeof p4Rush==="function" && p4Rush()===true; 
   "#nvBlocLigues .nv-act:not(.att) .nv-t::before,#nvBlocRush .nv-act[data-nv-rush=choisir] .nv-t::before{content:'👉 '}",
   "#nvBlocRush .nv-act[data-nv-rush=live] .nv-t::before{content:'🔴 '}",
   "#nvBlocLigues .nv-act:not(.att)::after,#nvBlocRush .nv-act:not([data-nv-rush=decouvrir])::after{content:'›';font-weight:800;color:var(--a2-brass-light);margin-left:2px}",
+  /* ⟦ACCUEIL-LIGUES-DIRECT⟧ : une ligue en direct n'est PAS une action (ni encadré or, ni 👉, ni seconde flèche) */
+  "#nvBlocLigues .nv-act.nv-ldirect{margin:0;padding:10px 0;border:0;border-top:1px solid var(--a2-border);border-radius:0;background:none}",
+  "#nvBlocLigues .nv-act.nv-ldirect .nv-t{color:var(--a2-ink);font-weight:700} #nvBlocLigues .nv-act.nv-ldirect .nv-t::before{content:'🔴 '} #nvBlocLigues .nv-act.nv-ldirect::after{content:none}",
   "#nvBlocRush .nv-act{border-color:rgba(201,182,245,.55);background:rgba(156,127,224,.18)} #nvBlocRush .nv-act .nv-t{font-weight:700;color:var(--a2-purple-light)}",
   "#nvBlocRush .nv-act::after{color:var(--a2-purple-light)!important} #nvBlocRush .nv-chev{stroke:var(--a2-purple-light)}",
   ".nv-act.att .nv-pt{display:none} .nv-act.att .nv-t::before{content:'✅ '}",
@@ -28837,7 +28847,9 @@ const NV_DUELS = {};
 const nvPhaseOrigine = phaseLigue;
 phaseLigue = function(lg, duel, monPari, ctx){
   try{ if(lg && lg.id) NV_DUELS[lg.id]={ duel:duel||null, day:lg.current_day|0, parie:!!(monPari && Array.isArray(monPari.picks) && monPari.picks.length),
-    pariAdverse:ctx ? ctx.pariAdverse : null, pid:ctx ? ctx.pid : null }; }catch(e){}
+    pariAdverse:ctx ? ctx.pariAdverse : null, pid:ctx ? ctx.pid : null,
+    picks:(monPari && Array.isArray(monPari.picks)) ? monPari.picks : null,   // ⟦ACCUEIL-LIGUES-DIRECT⟧ mes pronostics (les miens seulement)
+    adv:(duel && ctx && ctx.pid) ? (duel.home_id===ctx.pid ? duel.away_id : duel.home_id) : null }; }catch(e){}
   return nvPhaseOrigine.apply(this, arguments);
 };
 function nvDureeMin(f){ const k=String((f && (f.sportKey || f.compKey || f.sport)) || "");
@@ -28899,8 +28911,54 @@ function nvLignesAttente(place){
   const avecAction=new Set((homeTodo||[]).filter(x=>x && x.lg && x.kind!=="declencher").map(x=>x.lg.id));
   return (myLeagues||[]).filter(m=>m.lg && m.pid && m.lg.status!=="done" && !avecAction.has(m.lg.id))
     .map(m=>Object.assign({ m }, nvAttente(m))).sort((a,b)=>a.ts-b.ts).slice(0, place)
-    .map(a=>`<button type="button" class="nv-act att" data-nv-attente="${esc(a.m.lg.id)}" onclick="openLeagueAuto('${a.m.lg.id}','${a.m.pid}')"><span class="nv-pt"></span><span class="nv-t">${esc(a.m.lg.name)} · ${a.txt}</span></button>`);
+    .map(a=>nvLigueDirect(a.m) || `<button type="button" class="nv-act att" data-nv-attente="${esc(a.m.lg.id)}" onclick="openLeagueAuto('${a.m.lg.id}','${a.m.pid}')"><span class="nv-pt"></span><span class="nv-t">${esc(a.m.lg.name)} · ${a.txt}</span></button>`);
 }
+/* ⟦ACCUEIL-LIGUES-DIRECT⟧ 13/12 (Hervé : « quand il y a des matchs de ligues en cours, mettre les résultats en cours comme pour Rush ») —
+   ligue sur de VRAIS matchs, journée en cours, au moins un de MES matchs en cours : la ligne de la ligue (« contre X 😏 ») + une petite
+   ligne par match en cours (3 au plus) : score et minute (option ⚡ Duel Live, même source que l'écran de la ligue : DIRECT /
+   tml_scores_direct) et 🟢 / 🔴 = mon prono passe / ne passe pas au score du moment ; sans l'option : « en cours ». Ligues simulées :
+   rien ne change. Adversaire : pseudo lu une fois (players, id seul). */
+const NV_LADV={ noms:{}, lu:new Set() };
+function nvLigAdvNom(id){
+  if(!id) return "";
+  if(!(id in NV_LADV.noms) && !NV_LADV.lu.has(id)){ NV_LADV.lu.add(id);
+    (async()=>{ try{ const r=await db.from("players").select("id,name,is_ai").eq("id",id).maybeSingle(); const p=r && !r.error ? r.data : null;
+      NV_LADV.noms[id]=p ? (p.is_ai ? t("Joueur IA") : String(p.name||"")) : ""; if(S.view==="accueil") render(); }catch(e){} })(); }
+  return NV_LADV.noms[id]||"";
+}
+function nvLigDirectLire(sks){
+  if(!hasOpt('duel_live') || !sks.length) return;
+  sks.forEach(k=>DIRECT.voulu.add(k));
+  const n=Date.now(), neuf=sks.some(k=>!(k in DIRECT.data));
+  if(DIRECT.enCours || n<DIRECT.stop || (!neuf && n-DIRECT.lu<55000)) return;
+  setTimeout(()=>{ directLire(false).then(()=>{ if(S.view==="accueil") render(); }).catch(()=>{}); }, 0);
+}
+function nvLigueDirect(m){
+  try{
+    const lg=m && m.lg; if(!lg || lg.data_mode!=="real" || lg.status!=="running") return "";
+    const D=NV_DUELS[lg.id], duel=D && D.day===(lg.current_day|0) ? D.duel : null;
+    if(!duel || !Array.isArray(duel.fixtures) || !D.picks) return "";
+    const L=[]; duel.fixtures.forEach((f,i)=>{ if(f && !f.canceled && matchEtat(f)==="encours") L.push({ f, p:D.picks[i] }); });
+    if(!L.length) return "";
+    const opt=hasOpt('duel_live');
+    nvLigDirectLire(L.map(x=>x.f.sportKey).filter(k=>DIRECT_SPORT.test(String(k||""))));
+    const adv=nvLigAdvNom(D.adv);
+    const lignes=L.slice(0,3).map(({f,p})=>{
+      const s=opt ? DIRECT.data[f.sportKey] : null, e=s && s.evs && f.evId ? s.evs[f.evId] : null;
+      const ok=e && e.hs!=null && e.as!=null && Number.isFinite(+e.hs) && Number.isFinite(+e.as);
+      let sc=t("en cours"), etat="";
+      if(ok){ const fini=!!(e.c||e.fini), ko=fixtureKickoff(f), mn=ko ? Math.max(0,Math.floor((Date.now()-ko)/60000)) : null;
+        const sp=/^basketball_/.test(f.sportKey) ? "basket" : (/^tennis_/.test(f.sportKey) ? "tennis" : "foot");
+        sc=(+e.hs)+"-"+(+e.as)+" "+String(fini ? t("Terminé") : minuteJeuEstimee(mn, sp, false)).replace(/\s*\([^)]*\)\s*$/, "");
+        const sel=p && p.sel!=null ? String(p.sel) : "", h=+e.hs, a=+e.as;
+        if(sel){ const passe=sel==="1" ? h>a : (sel==="2" ? a>h : h===a); etat=`<span class="nv-lm-e" data-passe="${passe?1:0}" title="${esc(passe?t("ton prono passe"):t("ton prono ne passe pas"))}">${passe?"🟢":"🔴"}</span>`; } }
+      return `<span class="nv-lm" data-ev="${esc(String(f.evId||""))}"><span class="nv-lm-m">${esc(tnm(f,f.home))} – ${esc(tnm(f,f.away))}</span><span class="nv-lm-s">${esc(sc)}</span>${etat}</span>`;
+    }).join("");
+    return `<button type="button" class="nv-act live nv-ldirect" data-nv-ldirect="${esc(lg.id)}" onclick="openLeagueAuto('${lg.id}','${m.pid}')"><span class="nv-pt"></span>`
+      +`<span class="nv-t">${esc(lg.name)}${adv?`<span class="nv-adv"> · ${t("contre {a}",{a:esc(adv)})} 😏</span>`:""}</span>${NV_CHEV}<span class="nv-lms">${lignes}</span></button>`;
+  }catch(e){ return ""; }
+}
+setInterval(()=>{ try{ if(!document.hidden && S.view==="accueil" && document.querySelector("[data-nv-ldirect]")) render(); }catch(e){} }, 60000);
 function nvBlocLigues(lignes){
   const act=(myLeagues||[]).filter(m=>m.lg && m.lg.status!=="done").length;
   const ajourL = homeTodoLoaded && !lignes.length && act>0;   // 23/10 (Hervé) : sigle « à jour, rien à faire »
