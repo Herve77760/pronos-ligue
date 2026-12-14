@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.50";
+const APP_VERSION = "v8.557.51";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -14556,11 +14556,38 @@ async function chbRecusOuvrir(liste){
   for(const x of CHBL.recus.filter(x=>x && x.nouveau && chbUuid(x.ref) && (x.source==="ligue" || x.source==="rush"))){ await chbLire(x.source, x.ref, true); x.nouveau=false; }
   CHBL.acc.lu=0; CHBL.acc.liste=null; if(S.view==="accueil") render();
 }
+/* ⟦CHAMBRAGE-LIEN⟧ 14/12 (Hervé : l'appui sur « 😏 Douglas te chambre » menait à l'écran Ligues alors que c'était un duel Rush) :
+   l'appui ouvre le DUEL concerné — Rush : la page du duel (même chemin que « résultat disponible », RSV.lien) ; Ligue : la ligue,
+   onglet Résultats, journée du duel — où le chambrage s'affiche avec « ↩️ Répondre ». Introuvable → Accueil + fenêtre « Chambrages ».
+   Cible = le plus récent non lu (sinon le plus récent), la liste de chambrage_recus étant triée du plus récent au plus ancien. */
+async function chbOuvrirCible(l){
+  const ok=y=>y && chbUuid(y.ref) && (y.source==="rush" || y.source==="ligue");
+  const x=(l||[]).find(y=>ok(y) && y.nouveau) || (l||[]).find(ok) || null;
+  if(!x) return false;
+  if(x.source==="rush"){
+    if(!rsvActif()) return false;
+    RSV.lien={ mode:"reel", duel:String(x.ref).toLowerCase() }; rushServeurLienAttente(); return true;
+  }
+  try{
+    const du=await q(db.from("duels").select("league_id,day").eq("id",x.ref).limit(1));
+    const lid=du && du[0] && du[0].league_id, d=du && du[0] ? du[0].day : null;
+    if(!lid || d==null) return false;
+    const pl=await q(db.from("players").select("id").eq("league_id",lid).eq("user_id",AUTH.id).limit(1));
+    if(!pl || !pl[0]) return false;
+    openLeague(lid, pl[0].id);
+    for(let i=0;i<50 && !(L && L.id===lid);i++) await new Promise(r=>setTimeout(r,100));   // ligue chargée (refresh), 5 s au plus
+    if(S.leagueId!==lid) return true;   // le joueur est parti ailleurs entre-temps : on ne le ramène pas de force
+    await openResults(d); return true;
+  }catch(e){ return false; }
+}
 async function chbRecusAttente(){
   if(!CHBL.at) return;
   if(Date.now()-CHBL.at > 300000){ CHBL.at=0; return; }
   if(!AUTH || !AUTH.name || document.getElementById("cardModal")) return;
-  CHBL.at=0; const l=await chbRecusLire(); if(l) chbRecusOuvrir(l);
+  CHBL.at=0; const l=await chbRecusLire(); if(!l) return;
+  if(await chbOuvrirCible(l)) return;
+  if(typeof nvOuvrirAccueil==="function") nvOuvrirAccueil();   // repli : Accueil général (et non l'écran Ligues) + fenêtre
+  chbRecusOuvrir(l);
 }
 /* Accueil : « 😏 Karim t'a chambré » tant qu'un chambrage (ou une réplique) reçu n'est pas lu — même notifications coupées. */
 CHBL.acc={ lu:0, liste:null, enCours:false };
