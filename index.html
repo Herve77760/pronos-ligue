@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.54";
+const APP_VERSION = "v8.557.55";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -14146,7 +14146,7 @@ window.addEventListener("message", e=>{
   if(!RT.fenetre || e.source!==RT.fenetre || e.origin!=="null") return;
   const d=e.data;
   if(!d || typeof d!=="object" || Array.isArray(d) || d.canal!==RUSH_TEST_CANAL || d.v!==1) return;
-  if(d.type==="capacites"){ try{ RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"capacites", v:1, regles:"app", options:rqlOptionsPont() }, "*"); }catch(x){} return; }   // ⟦RUSH-QUOTA-REEL⟧ + options annoncées
+  if(d.type==="capacites"){ try{ RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"capacites", v:1, regles:"app", options:rqlOptionsPont().concat(typeof v2Ok==="function" && v2Ok() ? ["rushv2"] : []) }, "*"); }catch(x){} return; }   // ⟦RUSH-QUOTA-REEL⟧ + options annoncées
   if(d.type==="option"){ const L=rqlOptionsPont(), i=L.indexOf(d.cle); if(i>=0 && typeof showPremiumInfo==="function") showPremiumInfo(L[i]); return; }   // ⟦RUSH-QUOTA-REEL⟧ fiche Boutique demandée par l'iframe (clé en liste blanche)
   if(d.type==="regles"){ if(typeof openTuto2==="function"){ if(S.view!=="tuto2") openTuto2("rush"); } else if(!(S.view==="rulesfull" && RG.onglet==="rush")) openRulesFull("rush"); }   // 22/10 : accueil Rush → tutoriel Rush
   if(d.type==="retour" && d.vers==="palmares" && typeof retourPalmares!=="undefined" && retourPalmares==="rush"){ retourPalmares=null; palmView="moi"; openPalmares(); }   // 25/10 : bilan Rush → Palmarès
@@ -29651,6 +29651,23 @@ try{ const V2EN={ "À TOI DE JOUER":"YOUR MOVE", "{a} choses t'attendent aujourd
   "Jouer un duel":"Play a duel", "disponible":"available", "encore {a} pour monter":"{a} more to go up", "tu es {a}":"you're {a}", "Journée {a} sur {b}":"Day {a} of {b}",
   "voir les résultats":"see the results", "MES LIGUES":"MY LEAGUES", "et {a} autres affiches":"and {a} more matches", "et 1 autre affiche":"and 1 more match", "terminé":"finished",
   "Ton duel, match par match":"Your duel, match by match", "Les autres duels":"The other duels", "{a} duels":"{a} duels", "1 duel":"1 duel", "bons":"right" }; Object.keys(V2EN).forEach(k=>{ if(EN[k]==null) EN[k]=V2EN[k]; }); }catch(e){}   // jamais d'écrasement d'une traduction existante
+/* ⟦V2-HERVE⟧ paquet Rush v2 (5 onglets, page Duels, page Défis, QG « À toi de jouer ») pour le SEUL compte admin : fichier public
+   tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
+   garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
+   habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
+const RUSH_PAQUET_V2_SHA = "f8c5eb8b8b8cd24f6a543c3bf28a405d3a99bfa21181050719b58b8844651ee8";
+const rushPaquetChargerV1 = rushPaquetCharger;
+rushPaquetCharger = async function(jeton){
+  if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
+    try{
+      const r = await fetch(RUSH_PAQUET_PUBLIC+RUSH_PAQUET_V2_SHA+".html", { credentials:"omit", referrerPolicy:"no-referrer", cache:"no-cache" });
+      if(r.ok){ const o = await r.arrayBuffer();
+        const h = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", o)), b=>b.toString(16).padStart(2,"0")).join("");
+        if(h===RUSH_PAQUET_V2_SHA) return new TextDecoder("utf-8").decode(o); }
+    }catch(x){}
+  }
+  return rushPaquetChargerV1.apply(this, arguments);
+};
 var V2R={ duel:false, autres:false, od:{} };   // Résultats Ligue v2 : plis ouverts (gardés entre deux rendus)
 function v2Pli(k){ V2R[k]=!V2R[k]; render(); }
 function v2Od(h,a){ const k=h+"|"+a; V2R.od[k]=!V2R.od[k]; render(); }
