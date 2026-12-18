@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.58";
+const APP_VERSION = "v8.557.59";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -14652,6 +14652,8 @@ function regAccueilHTML(){
   if(!AUTH) return ''; setTimeout(regCharger, 0);
   const d=REG.d; if(!d || !(+d.record>0)) return '';
   const relance = !d.aujourdhui && +d.actuelle>0 ? ` <span class="muted">· ${t("joue aujourd'hui pour la garder")}</span>` : '';
+  if(typeof v2Ok==="function" && v2Ok())   // ⟦V2-HERVE⟧ 18/12 (Hervé) : ⓘ qui explique le compteur ; toute la ligne se touche
+    return `<div class="mini nv-reg" id="nvReg" role="button" tabindex="0" onclick="v2RegInfo()" style="text-align:center;margin:8px 0 2px;cursor:pointer"><b>${esc(regTexte(d))}</b> <span class="v2-i" aria-label="${esc(t("Explication"))}">ⓘ</span>${relance}</div>`;
   return `<div class="mini nv-reg" id="nvReg" style="text-align:center;margin:8px 0 2px"><b>${esc(regTexte(d))}</b>${relance}</div>`;
 }
 function badgesRowHTML(){
@@ -20208,7 +20210,7 @@ function recapBody(D){
     divers.unshift(`💸 ${t("{a} — passé sous {b} € : capital remonté à {c} €, <b class=\"red\">−1 point</b>.",{a:nm2(p.id),b:RECAP_THRESHOLD,c:RECAP_TARGET})}`); });
   const inDay=players.filter(p=>duels.some(d=>d.home_id===p.id||d.away_id===p.id));
   if(inDay.length){ const best=inDay.slice().sort((a,b)=>(netMap[b.id]||0)-(netMap[a.id]||0))[0];
-    if(best && (netMap[best.id]||0)>0) divers.push(`🏅 ${t("Meilleur résultat du jour : {a} (<b class=\"green\">{b}</b>).",{a:nm2(best.id),b:euroSigned(netMap[best.id]||0)})}`); }
+    if(best && (netMap[best.id]||0)>0) divers.push(`🏅 ${t("Meilleur résultat du jour : {a} (<b class=\"green\">{b}</b>).",{a:nm2(best.id),b:euroSigned(netMap[best.id]||0)})}${typeof v2Ok==="function" && v2Ok() && estStar(best.id) ? ` <b class="v2-star">⭐ +1 pt</b>` : ""}`); }
   let bc=null; bets.forEach(b=>{ const d=duels.find(x=>x.home_id===b.player_id||x.away_id===b.player_id); const fx=(d&&d.fixtures)||[]; if(!Array.isArray(b.picks)) return;
     b.picks.forEach((pk,i)=>{ const f=fx[i]; if(!f||f.canceled||f.res!==pk.sel) return; const g=Math.round((+pk.stake||0)*(oddOf(f,pk.sel)-1)*100)/100; if(g>0 && (!bc||g>bc.g)) bc={g,pid:b.player_id,f,sel:pk.sel}; }); });
   if(bc) divers.push(`💥 ${t("Plus gros coup : {a} sur {b} (<b class=\"green\">{c}</b>).",{a:nm2(bc.pid),b:esc(tnm(bc.f,bc.f.home)+' – '+tnm(bc.f,bc.f.away)),c:euroSigned(bc.g)})}`);
@@ -20515,10 +20517,14 @@ function recapBody(D){
     // second calcul : les deux valeurs existaient déjà, seule la LECTURE était incomplète.
     const pickImpact=c=>{ if(!c||!c.impact) return null; const s=+c.impact.self||0, o=+c.impact.opp||0;
       if(Math.abs(s)>=0.005) return s; if(Math.abs(o)>=0.005) return o; return null; };
+    const cibleAutre=c=>!!(c&&c.impact&&Math.abs(+c.impact.self||0)<0.005&&Math.abs(+c.impact.opp||0)>=0.005);   // ⟦V2-HERVE⟧ effet porté par l'AUTRE joueur
     const imSelf=pickImpact(cMine), imOpp=pickImpact(oppCardX);
     const lines=[];
-    if(cMine&&CARDS[cMine.id]&&imSelf!=null) lines.push({icon:(cMine.cloned&&CARDS.clone)?'clone':cMine.id, name:cardName(cMine), amt:imSelf, who:(isMe?t("Toi"):esc(fpName)), mine:true});
-    if(oppCardX&&CARDS[oppCardX.id]&&imOpp!=null) lines.push({icon:(oppCardX.cloned&&CARDS.clone)?'clone':oppCardX.id, name:cardName(oppCardX), amt:imOpp, who:esc(oppName), mine:false});
+    if(cMine&&CARDS[cMine.id]&&imSelf!=null) lines.push({icon:(cMine.cloned&&CARDS.clone)?'clone':cMine.id, name:cardName(cMine), amt:imSelf, who:(isMe?t("Toi"):esc(fpName)), mine:true, autre:cibleAutre(cMine)});
+    if(oppCardX&&CARDS[oppCardX.id]&&imOpp!=null) lines.push({icon:(oppCardX.cloned&&CARDS.clone)?'clone':oppCardX.id, name:cardName(oppCardX), amt:imOpp, who:esc(oppName), mine:false, autre:cibleAutre(oppCardX)});
+    // ⟦V2-HERVE⟧ 18/12 (Hervé) : vert = bon pour MOI, rouge = mauvais pour moi ; « −13 € pour Giulian » quand l'effet touche l'autre joueur
+    const v2c=typeof v2Ok==="function" && v2Ok();
+    const bonPourMoi=l=>{ const gainPorteur = l.autre ? -l.amt : l.amt; return l.mine ? gainPorteur>=0 : gainPorteur<0; };
     if(!lines.length) return '';
     // ⚠️ (2026-09-11, demandé par Hervé, test réel sur tactizo.com) — CE BANDEAU N'AVAIT AUCUN
     // onclick : c'est pourtant le PREMIER indice de bonus joué visible sur l'écran (avant même
@@ -20535,7 +20541,7 @@ function recapBody(D){
     // de l'adversaire), exhaustif pour le duel (Solo IA comme Entre amis — `oppName` porte déjà le
     // nom du 🤖 joueur IA en solo, aucune distinction supplémentaire nécessaire).
     return `<div class="a2-res-bonus-list"><div class="hd">🎴 ${t("BONUS JOUÉS")}</div>${lines.map(l=>
-      `<div class="a2-res-bonus-row clik" onclick="showBonusImpact('${l.mine?fp:oppId}',${D})"><span class="ic">${bonusIconHTML(l.icon)}</span><span class="nm"><b>${l.who}</b> — ${esc(l.name)}</span><span class="amt ${l.amt>=0?'green':'red'}">${euroSigned(l.amt)}</span></div>`
+      `<div class="a2-res-bonus-row clik" onclick="showBonusImpact('${l.mine?fp:oppId}',${D})"><span class="ic">${bonusIconHTML(l.icon)}</span><span class="nm"><b>${l.who}</b> — ${esc(l.name)}</span><span class="amt ${(v2c?bonPourMoi(l):l.amt>=0)?'green':'red'}">${euroSigned(l.amt)}${v2c&&l.autre?` <span class="v2-pour">${t("pour {a}",{a:l.mine?esc(oppName):(isMe?t("toi"):esc(fpName))})}</span>`:''}</span></div>`
     ).join('')}</div>`;
   })();
   // « Autres duels de la journée » — liste compacte + panneau détail (pas une navigation de page
@@ -20593,18 +20599,25 @@ function recapBody(D){
     const odHTML=others.map((d,k)=>{
       const hP2=pById(d.home_id)||{}, aP2=pById(d.away_id)||{}, hN=netMap[d.home_id]||0, aN=netMap[d.away_id]||0, w=hN===aN?null:(hN>aN?'h':'a');
       const hB=bets.find(b=>b.player_id===d.home_id), aB=bets.find(b=>b.player_id===d.away_id), ouvert=!!V.od[d.home_id+"|"+d.away_id];
-      const side=(p,net,key)=>`${w===key?'🏆 ':''}<b>${pname(p)}</b> <span class="${net>=0?'green':'red'}">${euroSigned(net)}</span>`;
+      const side=(p,net,key)=>{ const pt=dpts[p.id]||0;   // 18/12 (Hervé) : les points marqués par chacun, à côté de son net
+        return `${w===key?'🏆 ':''}<b>${pname(p)}</b> <span class="${net>=0?'green':'red'}">${euroSigned(net)}</span> <span class="v2-pts${pt>0?' plus':''}">${pt>0?'+':''}${pt} ${t(Math.abs(pt)>1?"pts":"pt")}${estStar(p.id)?' ⭐':''}</span>`; };
       const corps = ouvert ? d.fixtures.map((f,i)=>`<div class="a2-res-match open"><div class="a2-res-match-head"><span class="nm">${esc(tnm(f,f.home))} – ${esc(tnm(f,f.away))}</span><span class="mini muted" style="flex:0 0 auto">${(f.hs!=null&&f.as!=null)?`<b>${f.hs} – ${f.as}</b> · `:''}${f.canceled?`🚫 ${t("annulé")}`:esc(labelSel(f,f.res))}</span></div>
           <div class="a2-res-match-body"><div class="a2-res-mbe-cols">${mbeSideHTML(hB,f,i,aB&&aB.card,hP2,'🏠')}${mbeSideHTML(aB,f,i,hB&&hB.card,aP2,'✈️')}</div></div></div>`).join("") : "";
       return `<div class="v2-od${ouvert?' ouvert':''}" data-v2-od="${k}"><button type="button" class="v2-od-t" onclick="v2Od('${d.home_id}','${d.away_id}')"><span>${side(hP2,hN,'h')} <span class="muted">${t("vs")}</span> ${side(aP2,aN,'a')}</span><span class="v2-chev">${ouvert?'▴':'▾'}</span></button>${corps}</div>`; }).join("");
     const pli=(id,k,titre,droite,corps)=>`<div class="v2-pli${V[k]?' ouvert':''}" id="${id}"><button type="button" class="v2-pli-t" onclick="v2Pli('${k}')"><span>${titre}</span><span class="v2-pli-r">${droite} <span class="v2-chev">${V[k]?'▴':'▾'}</span></span></button>${V[k]?`<div class="v2-pli-c">${corps}</div>`:''}</div>`;
-    return `${quickBar('results')}${recapNav(D)}${lastDayBanner(D)}
-    ${maestroHTML}${duelBodyHTML}
+    const M2=v2MessageLigue({won, tie, net:myNet, adv:oppNet, pts:fpDuelPts, mult:lastMult});
+    const rs2=RES_ASSETS[resTexteKey]||RES_ASSETS[resKey];
+    const maestro2 = (oppId==null || !rs2) ? maestroHTML : `<div class="a2-res-maestro st-${resKey}"><img class="a2-res-maestro-img" src="img/${rs2.img}" alt="${t("Le Maestro")}" style="aspect-ratio:${rs2.ar}">
+        <div class="a2-res-box" style="${rs2.box}">${M2.sur?`<div class="a2-res-eyebrow" style="color:${rs2.color}">${esc(M2.sur)}</div>`:''}
+        <div class="a2-res-title">${esc(M2.titre)}</div><div class="a2-res-text" id="v2ResCourt">${esc(M2.court)}</div></div></div>
+      <div class="v2-res-texte" id="v2ResTexte" style="border-left-color:${rs2.color}">${esc(M2.texte)}</div>`;
+    return `<div class="v2res">${quickBar('results')}${recapNav(D)}${lastDayBanner(D)}
+    ${maestro2}${duelBodyHTML}
     ${(L.recap_note && L.recap_note.day===D)?`<div class="box" style="border-color:#8a6d3b;background:rgba(250,204,21,.10)"><b class="gold">${t("💸 Recapitalisation solidaire")}</b><div class="mini" style="margin-top:4px">${recapNoteText(L.recap_note)}</div></div>`:''}
     ${oppId==null?`<div class="box" style="text-align:center"><div class="mini muted">${t("Aucun duel (repos).")}</div>${capInfo?`<div class="mini" style="margin-top:6px">${t("capital")} <b>${euro(capInfo.cap)}</b></div>`:''}</div>`:''}
     ${pointsCardHTML}${bonusBannerHTML}${bonusEffectHTML}${flagsBox}
     ${detail?pli("v2PliDuel","duel","⚔️ "+t("Ton duel, match par match"),bons,detail):''}
-    ${others.length?pli("v2PliAutres","autres","👥 "+t("Les autres duels"),others.length>1?t("{a} duels",{a:others.length}):t("1 duel"),odHTML):''}`;
+    ${others.length?pli("v2PliAutres","autres","👥 "+t("Les autres duels"),others.length>1?t("{a} duels",{a:others.length}):t("1 duel"),odHTML):''}</div>`;
   }
   return `${quickBar('results')}${recapNav(D)}${lastDayBanner(D)}
     ${maestroHTML}${duelBodyHTML}
@@ -29647,7 +29660,10 @@ function nvVueAccueil(){
    autres affiches » au-delà de 3). Données DÉJÀ chargées par l'Accueil (aucune requête de plus). Ligues simulées : pas de score
    sur l'Accueil (le résultat se découvre dans la ligue). */
 function v2Ok(){ return !!(AUTH && AUTH.id===ADMIN_ID); }
-try{ const V2EN={ "À TOI DE JOUER":"YOUR MOVE", "{a} choses t'attendent aujourd'hui.":"{a} things are waiting for you today.", "1 chose t'attend aujourd'hui.":"1 thing is waiting for you today.",
+try{ const V2EN={ "Jours d'affilée":"Days in a row", "Explication":"Explanation", "toi":"you", "pts":"pts", "pt":"pt",
+  "Une journée compte dès que tu joues un duel Rush Réel ou envoies tes pronos dans une ligue.":"A day counts as soon as you play a Real Rush duel or submit your picks in a league.",
+  "Joue chaque jour avant minuit pour garder ta série.":"Play every day before midnight to keep your streak.", "Le record, c'est ta plus longue série.":"Your best is your longest streak.",
+  "À TOI DE JOUER":"YOUR MOVE", "{a} choses t'attendent aujourd'hui.":"{a} things are waiting for you today.", "1 chose t'attend aujourd'hui.":"1 thing is waiting for you today.",
   "Jouer un duel":"Play a duel", "disponible":"available", "encore {a} pour monter":"{a} more to go up", "tu es {a}":"you're {a}", "Journée {a} sur {b}":"Day {a} of {b}",
   "voir les résultats":"see the results", "MES LIGUES":"MY LEAGUES", "et {a} autres affiches":"and {a} more matches", "et 1 autre affiche":"and 1 more match", "terminé":"finished",
   "Ton duel, match par match":"Your duel, match by match", "Les autres duels":"The other duels", "{a} duels":"{a} duels", "1 duel":"1 duel", "bons":"right" }; Object.keys(V2EN).forEach(k=>{ if(EN[k]==null) EN[k]=V2EN[k]; }); }catch(e){}   // jamais d'écrasement d'une traduction existante
@@ -29655,7 +29671,7 @@ try{ const V2EN={ "À TOI DE JOUER":"YOUR MOVE", "{a} choses t'attendent aujourd
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "4af5aa944f7794cea1c35af432b1124be3ad5994f7394cb1a48a38d9c0d0516b";
+const RUSH_PAQUET_V2_SHA = "ea9eed3f925cfca3f8f94591951aa6482e7d245f27ab83df7db4561067007b5f";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -29669,6 +29685,41 @@ rushPaquetCharger = async function(jeton){
   return rushPaquetChargerV1.apply(this, arguments);
 };
 var V2R={ duel:false, autres:false, od:{} };   // Résultats Ligue v2 : plis ouverts (gardés entre deux rendus)
+/* ⟦V2-HERVE⟧ 18/12 (Hervé : « faire comme pour Rush, là c'est très clair » ; « on reprend exactement les textes de Rush ») — textes
+   du résultat d'une journée de ligue = ceux de Rush (rush-proto/resultat-duel.js, TXT fr/en, validés par Hervé en octobre), même
+   règle de choix (issue × net strictement positif ; gagné sans point → « victoire-neg0 »). Dernière journée : points ×2. */
+const V2_TXT={
+  fr:{ sur:{V:"Victoire !",N:"Match nul",D:"Défaite…"}, perdu:"Duel perdu", aucun:"aucun point sur ce duel", mult:" (dernière journée ×{m})",
+    "victoire-pos":{titre:"Beau duel !",court:"Duel gagné, net positif : {c}.",texte:"Meilleur net que ton adversaire, et dans le vert ({n}) : {p}."},
+    "victoire-neg":{titre:"TU LIMITES LA CASSE !",court:"Tu as perdu le pari, pas le duel.",texte:"Ton adversaire fait pire que toi : tu sauves {L} !"},
+    "victoire-neg0":{titre:"PAS DE POINT CETTE FOIS !",court:"Mieux que ton adversaire, mais 0 pt.",texte:"Tu fais mieux que ton adversaire ({a}), mais ton net négatif ({n}) ne te rapporte aucun point.",texteZero:"Tu fais mieux que ton adversaire ({a}), mais ton net nul ne te rapporte aucun point."},
+    "defaite-pos":{titre:"PRONO GAGNANT !",court:"Le bon choix, malgré tout !",texte:"Ton adversaire fait mieux que toi, mais ton pari est réussi : +{L} !"},
+    "defaite-neg":{titre:"Duel compliqué.",court:"Perdu, net négatif : {c}.",courtZero:"Perdu, net nul : {c}.",texte:"Ton adversaire fait mieux ({a}) et ton net est négatif ({n}) : {p}.",texteZero:"Ton adversaire fait mieux ({a}) et ton net est nul : {p}."},
+    "nul-pos":{titre:"Égalité, dans le vert !",court:"Même net, positif : {c}.",texte:"Même net que ton adversaire, et il est positif ({n}) : {p}."},
+    "nul-neg":{titre:"Égalité parfaite.",court:"Même net : {c}.",texte:"Même net que ton adversaire ({n}) : {p}."} },
+  en:{ sur:{V:"Victory!",N:"Draw",D:"Defeat…"}, perdu:"Duel lost", aucun:"no points from this duel", mult:" (last matchday ×{m})",
+    "victoire-pos":{titre:"Great duel!",court:"Duel won, positive net: {c}.",texte:"A better net than your opponent, and in the green ({n}): {p}."},
+    "victoire-neg":{titre:"DAMAGE LIMITED!",court:"You lost the bet, not the duel.",texte:"Your opponent did worse than you: you save {L}!"},
+    "victoire-neg0":{titre:"NO POINTS THIS TIME!",court:"Better than your opponent, but 0 pts.",texte:"You did better than your opponent ({a}), but your negative net ({n}) earns you no points.",texteZero:"You did better than your opponent ({a}), but your zero net earns you no points."},
+    "defaite-pos":{titre:"WINNING PICK!",court:"The right call, all the same!",texte:"Your opponent did better than you, but your bet came off: +{L}!"},
+    "defaite-neg":{titre:"A tough duel.",court:"Lost, negative net: {c}.",courtZero:"Lost, zero net: {c}.",texte:"Your opponent did better ({a}) and your net is negative ({n}): {p}.",texteZero:"Your opponent did better ({a}) and your net is zero: {p}."},
+    "nul-pos":{titre:"A draw, in the green!",court:"Same net, positive: {c}.",texte:"Same net as your opponent, and it is positive ({n}): {p}."},
+    "nul-neg":{titre:"A perfect tie.",court:"Same net: {c}.",texte:"Same net as your opponent ({n}): {p}."} } };
+function v2MessageLigue(o){
+  const L=(typeof lang!=="undefined" && lang==="en") ? "en" : "fr", T=V2_TXT[L], r2=x=>Math.round((+x||0)*100)/100;
+  const issue=o.won?"V":(o.tie?"N":"D"), net=r2(o.net), pos=net>0, zero=net===0, p=+o.pts||0, m=+o.mult>1?+o.mult:1;
+  const cle=issue==="N" ? (pos?"nul-pos":"nul-neg") : issue==="V" ? (pos?"victoire-pos":(p<=0?"victoire-neg0":"victoire-neg")) : (pos?"defaite-pos":"defaite-neg");
+  const M=T[cle], ptsTxt=x=>(x>0?"+":"")+x+" "+(Math.abs(x)>1?"pts":"pt");
+  const multTxt=m>1 ? T.mult.replace("{m}",m) : "";
+  const val={ n:euroSigned(net), a:euroSigned(r2(o.adv)), p:p>0 ? ptsTxt(p)+multTxt : T.aucun, c:ptsTxt(p)+(p>0&&m>1?" (×"+m+")":""),
+    L:Math.abs(p)+(Math.abs(p)===1?" point":" points")+multTxt };
+  const rempl=x=>String(x||"").replace(/\{(\w)\}/g,(_,k)=>val[k]!=null?val[k]:"");
+  const sur=issue==="D" && pos ? T.perdu : cle==="victoire-neg0" ? "" : T.sur[issue];
+  return { cle, sur, titre:M.titre, court:rempl(zero&&M.courtZero?M.courtZero:M.court), texte:rempl(zero&&M.texteZero?M.texteZero:M.texte) };
+}
+function v2RegInfo(){   // ⟦V2-HERVE⟧ 18/12 : texte validé par Hervé
+  infoModal("🔥", t("Jours d'affilée"), `<div id="v2RegTexte" style="text-align:left;line-height:1.6">${t("Une journée compte dès que tu joues un duel Rush Réel ou envoies tes pronos dans une ligue.")}<br>${t("Joue chaque jour avant minuit pour garder ta série.")}<br>${t("Le record, c'est ta plus longue série.")}</div>`);
+}
 function v2Pli(k){ V2R[k]=!V2R[k]; render(); }
 function v2Od(h,a){ const k=h+"|"+a; V2R.od[k]=!V2R.od[k]; render(); }
 const nvVueAccueilV1 = nvVueAccueil;
@@ -29687,7 +29738,13 @@ nvVueAccueil = function(){ return v2Ok() ? v2Accueil() : nvVueAccueilV1.apply(th
   ".v2-nav.v2-entree{background:linear-gradient(180deg,#e2bc58,#c99a2e);border-color:transparent;color:#241a05} .v2-nav.v2-entree .v2-s,.v2-nav.v2-entree .v2-ch{color:#3b2c08}",
   ".v2-lm{display:flex;flex-direction:column;gap:3px;margin:6px 0 2px 4px;font-size:12.5px;cursor:pointer}",
   ".v2-lm>div{display:flex;align-items:center;gap:7px;min-width:0;overflow-wrap:anywhere} .v2-lm .v2-k{flex:0 0 auto;width:16px;text-align:center;font-weight:800} .v2-lm .v2-k.g{color:var(--a2-ready,#4ade80)} .v2-lm .v2-k.p{color:#f87171}",
-  ".v2-lm .v2-live{flex:0 0 auto;color:#f87171;font-size:11.5px;font-weight:700} .v2-lm .v2-h{flex:0 0 auto;min-width:64px;color:var(--a2-muted);font-size:11.5px} .v2-lm .v2-plus{color:var(--a2-muted);font-size:11.5px;padding-left:23px}",
+  ".v2res .v2-res-texte{margin:8px 0 10px;padding:10px 12px;border:1px solid var(--border,#2a3245);border-left:4px solid;border-radius:12px;background:rgba(255,255,255,.03);font-size:14px;line-height:1.45}"
+  + ".v2res .a2-res-points .pt{color:#fff;font-weight:800}.v2res .a2-res-points .pt.zero{color:#e8ecf7}.v2res .a2-res-points .lbl{color:#e8ecf7!important}"
+  + ".v2res .a2-res-points-total .val{color:#4ade80!important}.v2res .a2-res-points-total .val.zero{color:#f5d77a!important}.v2res .a2-res-points-total .val.neg{color:#f87171!important}"
+  + ".v2-pts{font-size:12px;font-weight:800;color:#e8ecf7;padding:1px 6px;border-radius:8px;background:rgba(255,255,255,.08);white-space:nowrap}.v2-pts.plus{color:#4ade80;background:rgba(74,222,128,.12)}"
+  + ".v2-i{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;border:1px solid rgba(255,255,255,.35);font-size:12px;font-weight:700;line-height:1;opacity:.85;vertical-align:1px}"
+  + ".v2-star{color:#facc15;white-space:nowrap}.v2-pour{font-size:11px;font-weight:600;opacity:.9}"
+  + ".v2-lm .v2-live{flex:0 0 auto;color:#f87171;font-size:11.5px;font-weight:700} .v2-lm .v2-h{flex:0 0 auto;min-width:64px;color:var(--a2-muted);font-size:11.5px} .v2-lm .v2-plus{color:var(--a2-muted);font-size:11.5px;padding-left:23px}",
   ".v2-pli{margin-top:12px;border:1px solid var(--a2-border);border-radius:14px;background:var(--a2-panel);overflow:hidden}",
   ".v2-pli-t,.v2-od-t{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;padding:10px 14px;border:0;background:none;color:var(--a2-ink);font:inherit;font-size:14px;font-weight:700;text-align:left;cursor:pointer}",
   ".v2-pli-r{flex:0 0 auto;font-size:12px;font-weight:600;color:var(--a2-muted)} .v2-chev{color:var(--a2-muted);margin-left:4px}",
