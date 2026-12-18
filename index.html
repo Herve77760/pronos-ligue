@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.56";
+const APP_VERSION = "v8.557.57";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -29687,7 +29687,7 @@ nvVueAccueil = function(){ return v2Ok() ? v2Accueil() : nvVueAccueilV1.apply(th
   ".v2-nav.v2-entree{background:linear-gradient(180deg,#e2bc58,#c99a2e);border-color:transparent;color:#241a05} .v2-nav.v2-entree .v2-s,.v2-nav.v2-entree .v2-ch{color:#3b2c08}",
   ".v2-lm{display:flex;flex-direction:column;gap:3px;margin:6px 0 2px 4px;font-size:12.5px;cursor:pointer}",
   ".v2-lm>div{display:flex;align-items:center;gap:7px;min-width:0;overflow-wrap:anywhere} .v2-lm .v2-k{flex:0 0 auto;width:16px;text-align:center;font-weight:800} .v2-lm .v2-k.g{color:var(--a2-ready,#4ade80)} .v2-lm .v2-k.p{color:#f87171}",
-  ".v2-lm .v2-h{flex:0 0 auto;min-width:64px;color:var(--a2-muted);font-size:11.5px} .v2-lm .v2-plus{color:var(--a2-muted);font-size:11.5px;padding-left:23px}",
+  ".v2-lm .v2-live{flex:0 0 auto;color:#f87171;font-size:11.5px;font-weight:700} .v2-lm .v2-h{flex:0 0 auto;min-width:64px;color:var(--a2-muted);font-size:11.5px} .v2-lm .v2-plus{color:var(--a2-muted);font-size:11.5px;padding-left:23px}",
   ".v2-pli{margin-top:12px;border:1px solid var(--a2-border);border-radius:14px;background:var(--a2-panel);overflow:hidden}",
   ".v2-pli-t,.v2-od-t{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;padding:10px 14px;border:0;background:none;color:var(--a2-ink);font:inherit;font-size:14px;font-weight:700;text-align:left;cursor:pointer}",
   ".v2-pli-r{flex:0 0 auto;font-size:12px;font-weight:600;color:var(--a2-muted)} .v2-chev{color:var(--a2-muted);margin-left:4px}",
@@ -29735,13 +29735,18 @@ function v2LignesMatchs(m){
     const L=fx.map(({f,p})=>{
       const e=matchEtat(f), k=fixtureKickoff(f,lg), H=esc(tnm(f,f.home)), A=esc(tnm(f,f.away));
       if(e==="avant") return { o:1, k:k||9e15, h:`<div><span class="v2-h">${k?esc(nvQuand(k)):""}</span>${H} – ${A}</div>` };
+      // 18/12 (Hervé : « le match Anadolu est en cours mais on a l'impression que c'est terminé ») : la fin vient du fournisseur (c / fini),
+      // sinon d'une durée PAR SPORT (nvDureeMin : basket 155 min, tennis 210) — plus de matchEtat (125 min, pensé pour le foot)
+      const mn=k ? Math.max(0,Math.floor((Date.now()-k)/60000)) : null, finEst=mn!=null && mn>=nvDureeMin(f);
+      const sp=/^basketball_/.test(f.sportKey) ? "basket" : (/^tennis_/.test(f.sportKey) ? "tennis" : "foot");
+      const minute=mn==null ? t("en cours") : String(sp==="basket" ? t("≈ {m} min",{m:mn}) : minuteJeuEstimee(mn, sp, false)).replace(/\s*\([^)]*\)\s*$/, "");
       const s=hasOpt('duel_live') ? DIRECT.data[f.sportKey] : null, ev=s && s.evs && f.evId ? s.evs[f.evId] : null;
       const ok=ev && ev.hs!=null && ev.as!=null && Number.isFinite(+ev.hs) && Number.isFinite(+ev.as);
       const sel=p && p.sel!=null ? String(p.sel) : "";
-      if(!ok) return { o:0, k:k||0, h:`<div><span class="v2-k">·</span>${H} – ${A} <span class="v2-h">${e==="fini"?t("terminé"):t("en cours")}</span></div>` };
-      const h=+ev.hs, a=+ev.as, passe=sel==="1" ? h>a : (sel==="2" ? a>h : h===a), fini=!!(ev.c||ev.fini) || e==="fini";
+      if(!ok) return { o:0, k:k||0, h:`<div><span class="v2-k">·</span>${H} – ${A} <span class="v2-h">${finEst?t("terminé"):t("en cours")}</span></div>` };
+      const h=+ev.hs, a=+ev.as, passe=sel==="1" ? h>a : (sel==="2" ? a>h : h===a), fini=!!(ev.c||ev.fini) || (mn!=null && mn>=nvDureeMin(f)+60);
       const mk = sel ? (fini ? `<span class="v2-k ${passe?"g":"p"}">${passe?"✓":"✗"}</span>` : `<span class="v2-k">${passe?"🟢":"🔴"}</span>`) : `<span class="v2-k">·</span>`;
-      return { o:0, k:k||0, h:`<div data-v2-ev="${esc(String(f.evId||""))}">${mk}${H} <b>${h}-${a}</b> ${A}${fini?"":` <span class="v2-h">${t("en cours")}</span>`}</div>` };
+      return { o:0, k:k||0, h:`<div data-v2-ev="${esc(String(f.evId||""))}">${mk}${H} <b>${h}-${a}</b> ${A}${fini?"":` <span class="v2-live">${esc(minute)}</span>`}</div>` };
     }).sort((x,y)=>x.o-y.o || x.k-y.k);
     const vis=L.slice(0, L.length>4 ? 3 : 4), reste=L.length-vis.length;
     return `<div class="v2-lm" data-v2-lm="${esc(lg.id)}" onclick="openLeagueAuto('${lg.id}','${m.pid}')">${vis.map(x=>x.h).join("")}${reste>0?`<div class="v2-plus">${reste>1?t("et {a} autres affiches",{a:reste}):t("et 1 autre affiche")}</div>`:""}</div>`;
@@ -29753,7 +29758,7 @@ function v2BlocLigues(){
   if(!act.length) corps=`<div class="nv-calme">${homeTodoLoaded?t("Aucune ligue en cours"):"⏳"}</div>`;
   act.forEach(m=>{
     const lg=m.lg, j=Math.min((lg.current_day|0)+1, lg.num_days|0 || 99), rg=v2Rang(m);
-    const sous=[lg.status==="running" && lg.num_days ? t("Journée {a} sur {b}",{a:j,b:lg.num_days}) : esc(nvAttente(m).txt||""), rg, ligueParisClos(lg.id) ? `<b style="color:var(--a2-purple-light)">${t("voir les résultats")}</b>` : ""].filter(Boolean).join(" · ");
+    const sous=[lg.status==="running" && lg.num_days ? t("Journée {a} sur {b}",{a:j,b:lg.num_days}) : esc(nvAttente(m).txt||""), rg, (homeTodo||[]).some(x=>x && x.lg && x.lg.id===lg.id && x.kind==="resultats") ? `<b style="color:var(--a2-purple-light)">${t("voir les résultats")}</b>` : (ligueParisClos(lg.id) ? `<b style="color:#f87171">${t("en cours")}</b>` : "")].filter(Boolean).join(" · ");
     corps+=v2Nav("v2Ligue-"+esc(lg.id), `openLeagueAuto('${lg.id}','${m.pid}')`, esc(lg.name), sous)+v2LignesMatchs(m);
   });
   return `<section class="nv-bloc v2" id="nvBlocLigues"><div class="nv-tete"><span class="v2-st" style="margin:0">🏆 ${t("MES LIGUES")}</span><button type="button" class="nv-lien" onclick="goAccueil()">${t("Mes ligues")} ›</button></div>${corps}</section>`;
