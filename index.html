@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.60";
+const APP_VERSION = "v8.557.61";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -14684,14 +14684,34 @@ async function badgesOuvrir(){   // ⟦BADGE-DEFINITION⟧ 11/12 (Hervé) : déf
         return `<div class="bd-d" data-code="${esc(f.code||"")}" style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--a2-border,#2a3245)"><div style="flex:1;min-width:0"><b>${esc(f.e||"🏅")} ${esc(f.titre||"")}</b>${f.niveau && niv[f.niveau] ? ` <span class="mini muted">· ${esc(niv[f.niveau])}</span>` : ""}<div class="mini">${esc(f.texte||"")}</div></div>
         <div class="mini" style="font-weight:800;white-space:nowrap;color:${f.reussi===true?"var(--a2-ready,#3fca85)":"inherit"}">${f.reussi===true ? "✓" : esc(p+"/"+c)}</div></div>`; }).join("")}</div>` : "";
   infoModal("🏅", t("Mes badges"), `${tete}<div class="mini muted" style="margin-bottom:8px">${L.length ? t("Un badge par défi de la semaine relevé (Rush) ; ×2, ×3… s'il est relevé d'autres semaines.") : ""}</div><div id="badgesGrille" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${cases}</div>
-    ${cases ? `<div id="badgesDef" class="mini" aria-live="polite" style="margin-top:10px;padding:9px 10px;border-radius:10px;background:rgba(255,255,255,.05);text-align:left;line-height:1.45">${t("Touche un badge pour savoir comment le gagner.")}</div>` : ""}`);
+    ${cases && !(typeof v2Ok==="function" && v2Ok()) ? `<div id="badgesDef" class="mini" aria-live="polite" style="margin-top:10px;padding:9px 10px;border-radius:10px;background:rgba(255,255,255,.05);text-align:left;line-height:1.45">${t("Touche un badge pour savoir comment le gagner.")}</div>` : ""}`);
 }
 function badgeDef(el){
+  if(el && typeof v2Ok==="function" && v2Ok()) return v2BadgePopup(el);   // ⟦V2-HERVE⟧ 19/12 : petite fenêtre par-dessus la grille
   const d=document.getElementById("badgesDef"); if(!el || !d) return;
   document.querySelectorAll("#badgesGrille .bd-c").forEach(x=>{ x.style.outline=""; }); el.style.outline="2px solid #c9a227";
   const nb=+el.getAttribute("data-nb")||0, estReg=el.getAttribute("data-reg")==="1";
   const etat = estReg ? t("Record : {a} jours",{a:nb}) : nb>1 ? t("Gagné {a} fois",{a:nb}) : nb===1 ? t("Gagné") : t("Pas encore gagné");
   d.innerHTML=`<b>${esc(el.getAttribute("data-t")||"")}</b>${estReg?"":` · <span class="muted">${t("défi de la semaine")}</span>`}<div>${esc(el.getAttribute("data-x")||"")}</div><div style="font-weight:700;color:${nb>0?"#c9a227":"var(--a2-muted,#9aa1b5)"}">${esc(etat)}</div>`;
+}
+// ⟦V2-HERVE⟧ 19/12 (Hervé) : toucher un badge → petite fenêtre PAR-DESSUS « Mes badges » (badge en grand, nom, comment le gagner,
+// où j'en suis) ; un toucher n'importe où la referme. Compte admin seulement (v2Ok) ; ailleurs, la zone du bas reste.
+function v2BadgePopup(el){
+  const vieux=document.getElementById("v2BdgPop"); if(vieux) vieux.remove();
+  const nb=+el.getAttribute("data-nb")||0, estReg=el.getAttribute("data-reg")==="1";
+  const etat = estReg ? t("Record : {a} jours",{a:nb}) : nb>1 ? t("Gagné {a} fois",{a:nb}) : nb===1 ? t("Gagné") : t("Pas encore gagné");
+  const vis=el.firstElementChild ? el.firstElementChild.firstElementChild : null;
+  const o=document.createElement("div"); o.id="v2BdgPop";
+  o.setAttribute("style","position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;padding:28px;background:rgba(4,6,12,.55)");
+  o.addEventListener("click",()=>o.remove());
+  o.innerHTML=`<div role="dialog" aria-label="${esc(el.getAttribute("data-t")||"")}" style="max-width:300px;width:100%;text-align:center;padding:18px 16px 14px;border-radius:16px;border:1px solid #c9a227;background:var(--a2-card,#151b2b);box-shadow:0 10px 30px rgba(0,0,0,.5)">
+      <div style="font-size:52px;line-height:1.1;${nb>0?"":"opacity:.45;filter:grayscale(1)"}">${vis?vis.innerHTML:"🏅"}</div>
+      <div style="font-size:17px;font-weight:800;margin-top:6px">${esc(el.getAttribute("data-t")||"")}</div>
+      ${estReg?"":`<div class="mini muted">${t("défi de la semaine")}</div>`}
+      <div class="mini" style="margin-top:8px;line-height:1.5">${esc(el.getAttribute("data-x")||"")}</div>
+      <div style="margin-top:10px;font-weight:800;color:${nb>0?"#c9a227":"var(--a2-muted,#9aa1b5)"}">${esc(etat)}</div>
+      <div class="mini muted" style="margin-top:10px">${t("Touche pour fermer")}</div></div>`;
+  document.body.appendChild(o);
 }
 Object.assign(EN, {
   "{a} jours d'affilée":"{a} days in a row", "{a} jour d'affilée":"{a} day in a row", "record {a}":"best {a}", "joue aujourd'hui pour la garder":"play today to keep it",
@@ -14700,7 +14720,7 @@ Object.assign(EN, {
   "Défi de la semaine":"Challenge of the week", "Défis de la semaine":"Challenges of the week", "facile":"easy", "moyen":"medium", "difficile":"hard", "Relevé ! Badge gagné":"Done! Badge earned", "jusqu'à dimanche 23 h 59":"until Sunday 11:59 pm",
   "Touche un badge pour savoir comment le gagner.":"Tap a badge to see how to earn it.", "défi de la semaine":"challenge of the week",
   "Jours d'affilée où tu poses un pari : duel Rush Réel ou pronostics de Ligue.":"Days in a row with a bet placed: Real Rush duel or League picks.",
-  "Record : {a} jours":"Best: {a} days", "Gagné {a} fois":"Earned {a} times", "Gagné":"Earned", "Pas encore gagné":"Not earned yet",
+  "Record : {a} jours":"Best: {a} days", "Gagné {a} fois":"Earned {a} times", "Gagné":"Earned", "Pas encore gagné":"Not earned yet", "Touche pour fermer":"Tap to close",
 });
 /* ⟦RUSH-TEST-QG⟧ fin ══════════════════════════════════════════════════════════════════════════════════════════ */
 function viewHome(){
@@ -27172,7 +27192,7 @@ function viewTrade(){
   // ⚠️ v8.15 — `aParieAujourdhui()` et NON `myBet()` : ce dernier suit la journée AFFICHÉE. Ouvert
   // depuis les Résultats, l'écran croyait les pronos du jour validés et refusait tout échange.
   const pariPose = (!S.recap && aParieAujourdhui());
-  let h=`<div class="box"><div class="boxttl">🤝 ${t("Rachat de bonus")} ${premBadge('rachat')}</div>
+  let h=`<div class="box"><div class="boxttl">🤝 ${t("Rachat de bonus")} ${typeof v2Ok==="function" && v2Ok() ? "" : premBadge('rachat')}</div>
       <div class="mini muted">${t("Rachète un bonus à un adversaire, ou vends un des tiens pour te refaire du capital. L'autre reste libre d'accepter ou de refuser.")}</div>
       <div class="mini" style="margin-top:6px;color:var(--blue)">ℹ️ ${t("Le rachat/vente n'est possible qu'entre <b>joueurs réels</b> — pas avec le 🤖 joueur IA.")}</div>
       <div class="mini muted" style="margin-top:6px">🗓️ ${t("Journées restantes : {a}",{a:journeesRestantes()})} · ${t("touche un bonus pour voir son effet.")}</div></div>`;
@@ -27214,6 +27234,8 @@ function viewTrade(){
   h+=`</div>`;
   if(!tradeRunning()){ h+=`<div class="box mini muted">${t("Le rachat n'est possible qu'en cours de championnat.")}</div>`; return h; }
   // Sans l'option 'rachat' : on peut répondre aux offres (ci-dessus) mais pas en initier.
+  // ⟦TENTER-OPTION⟧ 19/12 (Hervé, compte admin d'abord) : un simple bouton ; sans l'option, la fenêtre de l'option s'ouvre au toucher.
+  if(!hasOpt('rachat') && typeof v2Ok==="function" && v2Ok()){ h+=`<button type="button" class="btn" id="v2RachatProposer" style="width:100%;margin-top:4px" onclick="showPremiumInfo('rachat')">🛒 ${t("Proposer un rachat ou une vente")}</button>`; return h; }
   if(!hasOpt('rachat')){ h+=`<div class="box"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><div class="boxttl" style="margin-bottom:0">🛒 ${t("Proposer un rachat ou une vente")}</div>${premBadge('rachat')}</div>
     <div class="mini muted" style="margin-top:6px">${t("<b>Proposer</b> un rachat ou une vente est une option premium. Tu peux quand même <b>accepter ou refuser</b> les offres qu'on t'envoie.")}</div>
     <button class="lock-cta" onclick="showPremiumInfo('rachat')">🔓 ${t("Découvrir / souscrire")}</button></div>`;
@@ -29671,7 +29693,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "ea9eed3f925cfca3f8f94591951aa6482e7d245f27ab83df7db4561067007b5f";
+const RUSH_PAQUET_V2_SHA = "2b4d90268e66f31534d9b34ea95a084f775edf9741f7e2fa2beb837d24eef2d4";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
