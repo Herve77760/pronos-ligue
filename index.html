@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.84";
+const APP_VERSION = "v8.557.85";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -8509,7 +8509,7 @@ const EN={
   "{a} joue son maintien":"{a} plays to stay up", "Rien de neuf depuis hier":"Nothing new since yesterday",
   "🔒 Découvre ton résultat d'abord":"🔒 Reveal your result first",
   "Découvre ton résultat":"Discover your result",
-  "Découvre tes résultats":"Discover your results", "des résultats Rush sont tombés":"Rush results are in", "Des résultats Rush sont tombés.":"Rush results are in.",
+  "Découvre tes résultats":"Discover your results", "Découvre tes {n} résultats":"Discover your {n} results", "d'abord {m}":"first {m}", "des résultats Rush sont tombés":"Rush results are in", "Des résultats Rush sont tombés.":"Rush results are in.",
   "Choisis ta rencontre":"Pick your match",
   "duel du jour · {a}/{b}":"today's duel · {a}/{b}",
   "Une ligue t'attend":"A league is waiting for you",
@@ -14348,6 +14348,9 @@ window.addEventListener("message", e=>{
   if(q.get("rush")==="reel" && RSV_UUID.test(du)) RSV.lien={ mode:"reel", duel:du }; }catch(e){} })();
 function rushServeurLienAttente(){
   if(!RSV.lien || !rsvActif()) return;
+  // ⟦NOTIF-ACCUEIL⟧ 19/12 (Hervé : « il vaut mieux ramener sur l'accueil pour savoir quel résultat on va découvrir ») : testeurs v2 →
+  // l'appui sur « Ton résultat est disponible » laisse sur l'Accueil (🎁 + le match) ; les autres comptes : ouverture directe, inchangée.
+  if(typeof v2Ok==="function" && v2Ok()){ RSV.lien=null; rsvNettoyerUrl(); return; }
   if(S.view!=="rush"){ openRush(); if(S.view!=="rush" || !document.getElementById("rushTestCadre") || RT.chargement) return; }   // iframe neuve : « pont » (bonjour) ; ⟦RUSH-NATIF⟧ iframe déjà là (app native au 2nd plan) → message ci-dessous
   if(RT.fenetre && document.getElementById("rushTestCadre") && !RT.chargement){
     const o=RSV.lien; RSV.lien=null; rsvNettoyerUrl();
@@ -29160,6 +29163,9 @@ function nvRushMode(mode){
     o.duels=+(E.saison && E.saison.duels)||0; o.numero=+(E.saison && E.saison.numero)||1;
     o.aDecouvrir=!!E.a_decouvrir;
     o.nbADecouvrir=o.aDecouvrir ? Math.max(1, Math.floor(+E.a_decouvrir.nombre) || 1) : 0;   // ⟦ACCUEIL-RESULTATS-PLURIEL⟧ serveur d'avant : 1
+    { // ⟦NOTIF-ACCUEIL⟧ 19/12 (Hervé : « savoir quel résultat on va découvrir … et quel match ») : match du PROCHAIN résultat (l'état montre ce duel-là)
+      const g0=E.engagement, r0=g0 && g0.rencontre;
+      o.decNom=(o.aDecouvrir && g0 && r0 && String(g0.id||"")===String(E.a_decouvrir.engagement||"")) ? String(rushEq(r0, r0.domicile)||"")+" – "+String(rushEq(r0, r0.exterieur)||"") : null; }
     const g=E.engagement, rg=g && g.rencontre;
     if(g && (g.etat==="engage" || g.etat==="verrouille")){
       const hl=Date.parse((rg && (rg.heure_limite || rg.coup_envoi_prevu)) || "");
@@ -29750,7 +29756,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "09b9e2f3d69a422c430bdf266690dd0ad9b7ddf8f4bec6518fc89b4a94b490cc";
+const RUSH_PAQUET_V2_SHA = "a4072fe6cef247217680766fe8529ac471daaa60882762fce4fef8f83d7c5d91";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -29840,7 +29846,7 @@ function v2Nav(id, onclick, html, sous, cls){ return `<button type="button" clas
 function v2ActionsRush(r){
   const a=[], tag=`<span class="v2-tag">⚡ ${t("Rush Réel")}</span>`;
   if(!r || !r.commence) return a;
-  if(r.aDecouvrir) a.push(`<button type="button" class="nv-act urg" id="v2RushDecouvrir" onclick="nvOuvrirMode('reel',true)"><span class="nv-pt"></span><span class="nv-t">${tag}🎁 ${r.nbADecouvrir>1?t("Découvre tes résultats"):t("Découvre ton résultat")}</span>${NV_CHEV}</button>`);
+  if(r.aDecouvrir) a.push(`<button type="button" class="nv-act urg" id="v2RushDecouvrir" onclick="nvOuvrirMode('reel',true)"><span class="nv-pt"></span><span class="nv-t">${tag}🎁 ${r.nbADecouvrir>1?t("Découvre tes {n} résultats",{n:r.nbADecouvrir}):t("Découvre ton résultat")}${r.decNom?`<span class="nv-adv" data-dec-nom="1"> · ${esc(r.nbADecouvrir>1?t("d'abord {m}",{m:r.decNom}):r.decNom)}</span>`:""}</span>${NV_CHEV}</button>`);
   else if(r.peutChoisir) a.push(`<button type="button" class="nv-act urg" id="v2RushJouer" onclick="nvOuvrirMode('reel',false,null,true)"><span class="nv-pt"></span><span class="nv-t">${tag}⚔️ ${t("Jouer un duel")}</span><span class="nv-q">›</span></button>`);   // 19/12 (Hervé) : plus de « disponible »
   return a;
 }
