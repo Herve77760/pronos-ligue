@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.62";
+const APP_VERSION = "v8.557.63";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -14261,6 +14261,8 @@ const RSV_RPC = Object.freeze({
   rush_defis_directs: { p_lang:v=>v==="fr" || v==="en" },
   rush_defi_direct_creer: { p_rencontre:rsvUuid, p_cible:v=>v===null || rsvUuid(v) },
   rush_defi_direct_annuler: { p_id:rsvUuid },
+  // ⟦RUSH-COMBINE⟧ 19/12 : pari combiné Rush Réel, 2-3 matchs {rencontre, sel}, une mise (rush/sql/combine)
+  rush_valider_combine: { p_jambes:v=>Array.isArray(v) && v.length>=2 && v.length<=3 && v.every(j=>j && typeof j==="object" && !Array.isArray(j) && Object.keys(j).length===2 && rsvUuid(j.rencontre) && rsvSel(j.sel)), p_mise:rsvMise },
   rush_a_ramener: {},   // ⟦A-RAMENER⟧ 11/12 : « 🔔 Ramène-les dans l'arène » (rush/sql/a-ramener), lecture seule   // 11/12 : rappel « 😏 Chambrer Karim » sous les cases de la saison (3 jours ou dernier duel)
   // ⟦RUSH-ABONNEMENTS⟧ 30/10 : suivre des joueurs (rush/sql/abonnements/MIGRATION-rush-abonnements-2026-10-30.sql) — une seule entrée
   rush_social: { p_action:v=>typeof v==="string" && /^(suivis|chercher|fiche|suivre|ne_plus_suivre|abonnes|bloquer|debloquer|badges|rival|plus_rival|semaine|suggestions|prefs)$/.test(v),   // ⟦RIVAUX-SEMAINE⟧ 11/12 : + rival, plus_rival, semaine, suggestions, prefs
@@ -29103,7 +29105,7 @@ async function nvRushCharger(force){
 }
 // 29/10 (Hervé) : Accueil relu après un geste Rush — le pont de l'app voit passer les appels de l'iframe : un geste qui change
 // l'état, accepté par le serveur, fait relire l'état Rush de l'Accueil en arrière-plan (à jour quand on y revient).
-const NV_RUSH_GESTES = Object.freeze(["rush_marquer_decouvert", "rush_valider", "rush_modifier", "rush_annuler", "rush_changer_rencontre"]);
+const NV_RUSH_GESTES = Object.freeze(["rush_marquer_decouvert", "rush_valider", "rush_modifier", "rush_annuler", "rush_changer_rencontre", "rush_valider_combine"]);
 if(typeof rsvAppeler==="function"){
   const nvRsvOrigine = rsvAppeler;
   rsvAppeler = function(fn, args){
@@ -29695,7 +29697,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "2b4d90268e66f31534d9b34ea95a084f775edf9741f7e2fa2beb837d24eef2d4";
+const RUSH_PAQUET_V2_SHA = "3c8a655f9015f14fad0b2c105f19641d20b0644e124cd917f33551532df1290a";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
