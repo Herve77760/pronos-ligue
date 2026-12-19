@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.68";
+const APP_VERSION = "v8.557.69";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -29166,9 +29166,13 @@ function nvRushMode(mode){
 }
 /* ⟦RUSH-COMBINE⟧ 19/12 (Hervé : « une info pour qu'on sache que ces matchs sont joués en combiné ») : 🔗 devant chaque match du
    combiné + une ligne « 🔗 Combiné ×N » au-dessus du 1er (engagements_ouverts[].combine, rush_combine_info). */
-function nvComb(x){ const c=x && x.combine; return c && typeof c==="object" && c.id ? { id:String(c.id), n:Math.max(2, Math.floor(+c.n)||2) } : null; }
+function nvComb(x){ const c=x && x.combine; if(!(c && typeof c==="object" && c.id)) return null;
+  // 19/12 (Hervé) : un match terminé du combiné, résultat pas encore découvert → sa ligne « 🎁 à découvrir » dans le groupe (rien d'autre n'est dit)
+  const dec=(Array.isArray(c.jambes)?c.jambes:[]).filter(j=>j && j.statut==="a_decouvrir").map(j=>String(j.domicile||"?")+"–"+String(j.exterieur||"?"));
+  return { id:String(c.id), n:Math.max(2, Math.floor(+c.n)||2), dec }; }
 function nvCombTete(x, vus){ if(!x || !x.comb || vus.has(x.comb.id)) return ""; vus.add(x.comb.id);
-  return `<div class="nv-comb" data-combine="${esc(x.comb.id)}" style="font-size:12px;font-weight:800;letter-spacing:.02em;color:#b9a3f0;margin:8px 4px 2px">🔗 ${t("Combiné ×{a}",{a:x.comb.n})}</div>`; }
+  return `<div class="nv-comb" data-combine="${esc(x.comb.id)}" style="font-size:12px;font-weight:800;letter-spacing:.02em;color:#b9a3f0;margin:8px 4px 2px">🔗 ${t("Combiné ×{a}",{a:x.comb.n})}</div>`
+    + (x.comb.dec||[]).map(nm=>`<button type="button" class="nv-act dec nv-comb-dec" data-nv-rush="decouvrir" onclick="nvOuvrirMode('reel',true)"><span class="nv-pt"></span><span class="nv-t">🔗 ${esc(nm)}</span><span class="nv-q">🎁 ${t("à découvrir")}</span></button>`).join(""); }
 function nvCombNom(x, nom){ return (x && x.comb ? "🔗 " : "")+nom; }
 function nvEntree(){ try{ const d=RUSH_REGLES.divisions.find(x=>x.entree); return d ? d.d : 7; }catch(e){ return 7; } }
 function nvDivision(d){ try{ const x=RUSH_REGLES.divisions.find(y=>y.d===d); if(x && x.elite) return t("Élite"); }catch(e){} return t("Division {a}",{a:d}); }
@@ -29706,7 +29710,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "002bdc33bc3139cb90ae2595a7baf897b373abf5b6065377705cee934aebbe40";
+const RUSH_PAQUET_V2_SHA = "938ad39ad58e69208f1f84dc6285a96daefefe05250df339d2420fee0dabcf9e";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
