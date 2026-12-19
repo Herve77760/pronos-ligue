@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.83";
+const APP_VERSION = "v8.557.84";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -7760,6 +7760,9 @@ const EN={
   "Rush : en préparation, non compté. Les chiffres ci-dessous portent uniquement sur tes Ligues.":"Rush: in preparation, not counted. The figures below cover your Leagues only.",
   "Indicateurs comparables":"Comparable indicators",
   "Ligues seulement":"Leagues only",
+  "Tes pronos seuls (sans bonus)":"Your picks alone (no bonuses)", "effet des bonus":"bonus effect", "pts":"pts",
+  "Ligues et Rush réunis, jour après jour.":"Leagues and Rush combined, day by day.", "Tes pronos seuls":"Your picks alone",
+  "Ton ROI si tu avais joué chaque prono comme un <b>pari classique</b> : même mise, même cote ; gagné = mise × (cote − 1), perdu = mise perdue. <b>Aucun bonus ni carte</b>, pas de doublement du match favori, et pour 🧈 seulement ton <b>premier choix</b>. L'écart avec ton ROI, c'est l'effet de tes bonus.":"Your ROI if you had played each pick as a <b>regular bet</b>: same stake, same odds; won = stake × (odds − 1), lost = stake lost. <b>No bonus or card</b>, no favourite-match doubling, and for 🧈 only your <b>first choice</b>. The gap with your ROI is the effect of your bonuses.",
   "Pronos joués":"Predictions played",
   "hors annulés":"excl. cancelled",
   "ROI":"ROI",
@@ -21681,7 +21684,8 @@ async function loadMyStats(){
       const win=isDC?(f.res===p.sel||f.res===c.sel2):(p.sel===f.res);
       const odd=isDC?dcWinOdd(f,p.sel,c.sel2):oddOf(f,p.sel);
       const base=win?st*(odd-1):-st;
-      return {st,odd,win,base,cap:(bt.captain===i),gain:(bt.captain===i)?base*2:base,sel:p.sel,sel2:isDC?c.sel2:null,dc:isDC};
+      const o1=oddOf(f,p.sel), seul=(p.sel===f.res)?st*(o1-1):-st;   // ⟦STATS-PRONO-SEUL⟧ 19/12 : pari classique — 1er choix, ni 👑 ni carte
+      return {st,odd,win,base,cap:(bt.captain===i),gain:(bt.captain===i)?base*2:base,sel:p.sel,sel2:isDC?c.sel2:null,dc:isDC,seul};
     };
     // Une ligue FERMÉE AVANT SON TERME ne compte dans AUCUN total (v7.02, Hervé). L'écran de fin
     // dit lui-même que son classement est « purement indicatif » : l'intégrer aux stats lui
@@ -21783,7 +21787,7 @@ async function loadMyStats(){
               bySport[sp].p++; if(inf.win)bySport[sp].w++; bySport[sp].net+=inf.gain; bySport[sp].staked+=inf.st; }   // net/staked (Lot 5) : ROI par sport, en plus de la réussite déjà là
             const ko=f.commence?new Date(f.commence).getTime():NaN, rz=d&&d.resolved_at?new Date(d.resolved_at).getTime():NaN;
             prPicks.push({reel:(lg.data_mode||"sim")==="real", sport:sp, comp:f.compKey||null, sel:inf.sel, dc:inf.dc,
-              win:inf.win, odd:inf.odd, st:inf.st, base:inf.base, cap:inf.cap, exp:pfProbImplicite(f,inf.sel,inf.sel2),
+              win:inf.win, odd:inf.odd, st:inf.st, base:inf.base, cap:inf.cap, seul:inf.seul, exp:pfProbImplicite(f,inf.sel,inf.sel2),
               match:f.evId||(lid+"#"+b.day+"#"+i), jour:f.commence?String(f.commence).slice(0,10):(lid+"#"+b.day),
               t:!isNaN(ko)?ko:(!isNaN(rz)?rz:null)});
           }); }
@@ -21792,7 +21796,7 @@ async function loadMyStats(){
         if(b.card&&b.card.id) cc[b.card.id]=(cc[b.card.id]||0)+1;   // bonus fétiche : par ligue, même abandonnée
         if(compte){
           allDays++; if(n>0) posDays++;
-          chrono.push({t:(lg.created_at||'')+"#"+String(1000+(b.day|0)), mise, net:n});
+          chrono.push({t:(lg.created_at||'')+"#"+String(1000+(b.day|0)), mise, net:n, ts:(d&&d.resolved_at)?new Date(d.resolved_at).getTime():NaN});
           if(n>gBest.net) gBest={net:n,lg:lg.name,code:lg.code,lgId:lid,pid:mp,day:b.day};
           if(b.card&&b.card.id){
             // Rendement réel d'un bonus : `impact.self` est écrit à la résolution et vaut
@@ -21947,6 +21951,8 @@ async function loadMyStats(){
       bestPick:(bestPick.g>-1e8)?bestPick:null, bigStake:(bigStake.st>=0)?bigStake:null,
       capExtra:Math.round(capExtra*100)/100, capCount, ptsPerDay:ptsDays?+(tPoints/ptsDays).toFixed(2):0,
       posDays, allDays, forfaits:tForfaits, penalites:Math.round(tPenalites*100)/100, bestRun, buckets, bySport, byCard, curve,
+      seul:{mise:prPicks.reduce((x,y)=>x+(+y.st||0),0), net:prPicks.reduce((x,y)=>x+(+y.seul||0),0)},   // ⟦STATS-PRONO-SEUL⟧
+      jours:chrono.map(x=>({ts:x.ts, mise:x.mise, net:x.net})),
       others:{players:oPlayers, hit:oPicks?Math.round(oWon/oPicks*100):null, roi:oStaked?Math.round(oNet/oStaked*100):null}},
       leagues, h2h }; };
     // ⚠️ Les ligues d'avant la colonne `data_mode` (ou créées sans elle) sont du SIMULÉ : c'est le
@@ -22008,6 +22014,7 @@ const STAT_INFO={
   bestpick:{t:"Plus gros prono gagné",d:"Le plus gros gain net d'un <b>seul</b> prono gagné : mise × (cote − 1), doublé s'il était ton match favori, avec l'effet de tes bonus. À ne pas confondre avec ta meilleure journée, qui additionne tous tes paris du jour."},
   bigstake:{t:"Plus grosse mise",d:"Le montant le plus élevé que tu aies posé sur un seul match. Le pari se joue au <b>résultat net</b> : miser gros n'est pas gagner, ça amplifie juste les deux sens."},
   ptsday:{t:"Points par journée",d:"Ta moyenne de points de championnat par journée réellement jouée (ni les journées oubliées, ni le point retiré par une recapitalisation n'y entrent), arrêtée à ta dernière journée consultée. Repère : <b>1,5</b> c'est correct, <b>2</b> ou plus c'est le rythme d'un vainqueur."},
+  roiseul:{t:"Tes pronos seuls",d:"Ton ROI si tu avais joué chaque prono comme un <b>pari classique</b> : même mise, même cote ; gagné = mise × (cote − 1), perdu = mise perdue. <b>Aucun bonus ni carte</b>, pas de doublement du match favori, et pour 🧈 seulement ton <b>premier choix</b>. L'écart avec ton ROI, c'est l'effet de tes bonus."},
   curve:{t:"Évolution du ROI",d:"Ta rentabilité cumulée, journée après journée, toutes ligues confondues. Une courbe qui monte = tu progresses ; en dents de scie = tu joues gros et irrégulier. Les paris n'ayant pas de date en base, l'axe suit <b>l'ordre des journées jouées</b>, pas le calendrier."},
   profil:{t:"Ton profil de pronostiqueur",d:"Ta réussite selon le type de match : <b>favoris</b> (cote sous 1,80), <b>équilibrés</b>, <b>outsiders</b> (au-dessus de 3,00). Elle baisse forcément vers les outsiders — ce qui compte, c'est de savoir où TU es le plus à l'aise."},
   others:{t:"Face aux autres",d:"Les mêmes calculs pour les autres joueurs de tes ligues (le joueur IA exclu). C'est le seul vrai repère : un ROI se juge par rapport à sa table, pas dans l'absolu."},
@@ -24608,8 +24615,14 @@ function spv2BoiteND(){
     <div class="mini muted">${r?t("Nouveau départ actif depuis le {a}. Une seule date pour tous les jeux : tes Stats sont calculées par défaut depuis cette date ; « Toute ma carrière » reste disponible. Titres, podiums et historique ne sont jamais effacés.",{a:esc(j)})
       :t("Repars de zéro sur tes Stats sans rien effacer : une seule date pour tous les jeux. Ton historique, ton Palmarès et « Toute ma carrière » restent intacts.")}</div>
     <button type="button" class="btn ghost sm" style="margin-top:10px;width:100%" onclick="confirmNouveauDepart()">🔄 ${t("Faire un nouveau départ")}</button></div>`; }
+// ⟦STATS-PRONO-SEUL⟧ 19/12 (Hervé) : ROI « tes pronos seuls » (pari classique, sans bonus) et l'effet des bonus, sous le ROI
+function spv2RoiSeulHTML(a){
+  const S=a && a.seul; if(!S || !(S.mise>0) || statTier(a.picks)==="none") return "";
+  const r=Math.round(S.net/S.mise*100), e=(+a.roi||0)-r;
+  return `<div class="statrow clik" data-k="roi-seul" onclick="showStatInfo('roiseul')"><span class="mini muted">${esc(t("Tes pronos seuls (sans bonus)"))} <span style="opacity:.55">ⓘ</span></span><b class="mini"><span class="${r>=0?"green":"red"}">${r} %</span> <span class="muted">· ${esc(t("effet des bonus"))} ${e>=0?"+":"−"}${Math.abs(e)} ${esc(t("pts"))}</span></b></div>`; }
 function spv2StatsLigues(F,d){
   const R=spv2Resumes(d.agg,d);
+  if(F.secs.carriere) F.secs.carriere.corps+=spv2RoiSeulHTML(d.agg);
   let h=F.reste;
   F.ordre.forEach(k=>{ const s=F.secs[k]; h+=spv2Sec(k, s.titre, R[k]||"", s.corps, s.info, s.style); });
   if(F.parLigue) h+=spv2Sec("parligue", "📋 "+t("Par ligue"), R.parligue||"", F.parLigue, "", "");
@@ -24621,13 +24634,16 @@ function spv2StatsTout(F,d){
       <div class="spv2-kpi" onclick="showStatInfo('hit')"><b data-k="picks" data-v="${a.picks}">${a.picks}</b><span>${esc(t("Pronos joués"))}</span><small>${esc(t("hors annulés"))}</small></div>
       <div class="spv2-kpi" onclick="showStatInfo('hit')"><b${tier==="none"?"":` data-k="hit" data-v="${a.hit}"`}>${tier==="none"?"–":a.hit+" %"}</b><span>${esc(t("Réussite"))}</span><small>${a.won}/${a.picks}</small></div>
       <div class="spv2-kpi" onclick="showStatInfo('roi')"><b${tier==="none"?"":` data-k="roi" data-v="${a.roi}" class="${a.roi>=0?"green":"red"}"`}>${tier==="none"?"–":a.roi+" %"}</b><span>${esc(t("ROI"))}</span><small>${esc(t("pondéré par les mises"))}</small></div></div>
+    ${spv2RoiSeulHTML(a)}
     ${tier==="limited"?`<div class="mini muted">${t("Échantillon limité ({a})",{a:a.picks})}</div>`:(tier==="none"?`<div class="mini muted">${t("Pas encore assez de données")}</div>`:"")}
     <div class="mini muted spv2-unites">${esc(t("Réussite et ROI se comparent d'un jeu à l'autre (un pronostic, un euro misé). Points, capitaux, divisions et résultats nets restent propres à chaque jeu : ils ne s'additionnent jamais."))}</div>`;
   let h=spv2Sec("kpis", "✦ "+esc(t("Indicateurs comparables")), esc(t("Ligues seulement")), kp, "", "");
   h+=spv2Sec("cotes", "🎯 "+esc(t("Cotes gagnantes")), a.avgWinOdd?"@"+a.avgWinOdd.toFixed(2):"",
     lineI("avgodd", t("Cote moyenne gagnée"), a.avgWinOdd?a.avgWinOdd.toFixed(2):'–')+lineI("bestodd", t("Plus grosse cote gagnée"), a.bestOdd?a.bestOdd.toFixed(2):'–'), "", "");
   const R=spv2Resumes(a,d);
-  ["curve","sports"].forEach(k=>{ const s=F.secs[k]; if(s) h+=spv2Sec(k, s.titre, R[k]||"", s.corps, s.info, s.style); });
+  ["curve","sports"].forEach(k=>{ const s=F.secs[k]; if(!s) return;
+    const corps=(k==="curve" && a.curveTout) ? `<div style="margin-top:6px" data-k="courbe-tout">${sparkROI(a.curve)}</div><div class="mini muted">${esc(t("Ligues et Rush réunis, jour après jour."))}</div>` : s.corps;   // ⟦STATS-PRONO-SEUL⟧
+    h+=spv2Sec(k, s.titre, R[k]||"", corps, s.info, s.style); });
   h+=`<div class="a2-palm-eyebrow" style="margin-top:16px">${t("Par jeu")}</div>
     <div class="spv2-fam" data-famille="ligues"><div class="ft">${spv2FamTag("ligues")}<button type="button" class="ghost-btn-sm" onclick="spv2Filtre('jeu','ligues')">${t("Toutes les rubriques →")}</button></div>
       <div class="mini muted">${t("Carrière, titres, points, résultat net, profil, bonus, régularité, face-à-face, détail par ligue.")}</div></div>`
@@ -25270,7 +25286,7 @@ spv2RushPrep = function(fam, q){
 const SPT_MODES = ["reel", "fictif"];
 // Rush agrégé pour le filtre Type courant (null = détail indisponible pour au moins un mode : rendu d'avant).
 function sptRush(modes, depuis){
-  const R={ n:0, won:0, mise:0, net:0, nWin:0, sWin:0, best:0, par:{} };
+  const R={ n:0, won:0, mise:0, net:0, nWin:0, sWin:0, best:0, par:{}, miseS:0, netS:0, seulOk:true, pts:[] };   // ⟦STATS-PRONO-SEUL⟧
   for(const m of modes){
     spcCharger("stats", m);
     const d=spcPret("stats", m);
@@ -25283,6 +25299,8 @@ function sptRush(modes, depuis){
       if(!(mi>0) || !isFinite(ne)) return;
       if(dep!=null){ const ts=new Date(x.at).getTime(); if(!(ts>=dep)) return; }     // Nouveau départ : date de résolution, jamais une chaîne brute
       k++; R.n++; R.mise+=mi; R.net+=ne;
+      const ms=Number(x.mise_seul), ns=Number(x.net_seul); if(ms>0 && isFinite(ns)){ R.miseS+=ms; R.netS+=ns; } else R.seulOk=false;   // ⟦STATS-PRONO-SEUL⟧
+      R.pts.push({ts:new Date(x.at).getTime(), mise:mi, net:ne});
       if(x.gagne===true){ R.won++; const c=Number(x.cote_gagnee); if(c>1){ R.nWin++; R.sWin+=c; if(c>R.best) R.best=c; } }
     });
     R.par[m]=k;
@@ -25298,7 +25316,18 @@ function sptAgreger(a, R){
   const picks=(+a.picks||0)+R.n, won=(+a.won||0)+R.won, staked=(+a.staked||0)+R.mise, net=(+a.net||0)+R.net;
   const lw=(Array.isArray(a.prPicks) ? a.prPicks : []).filter(x=>x && x.win && +x.odd>0);   // mêmes pronos gagnés que la cote moyenne des Ligues
   const nW=lw.length+R.nWin, sW=lw.reduce((s,x)=>s+(+x.odd), 0)+R.sWin;
-  return Object.assign({}, a, { picks, won, hit:picks ? Math.round(won/picks*100) : 0, staked:Math.round(staked), net,
+  // ⟦STATS-PRONO-SEUL⟧ 19/12 : « tes pronos seuls » Ligues + Rush ; courbe du ROI au calendrier (une journée = un jour, Ligues + Rush)
+  const seul=(a.seul && R.seulOk) ? { mise:(+a.seul.mise||0)+R.miseS, net:(+a.seul.net||0)+R.netS } : null;
+  let curve=a.curve, curveTout=false;
+  const J=Array.isArray(a.jours) ? a.jours : null;
+  if(J && J.every(x=>isFinite(x.ts)) && R.pts.every(x=>isFinite(x.ts))){
+    const parJour={}; J.concat(R.pts).forEach(x=>{ const dt=new Date(x.ts), k=dt.getFullYear()*10000+(dt.getMonth()+1)*100+dt.getDate();
+      const o=parJour[k]=parJour[k]||{mise:0,net:0}; o.mise+=(+x.mise||0); o.net+=(+x.net||0); });
+    curve=[]; let cM=0, cN=0;
+    Object.keys(parJour).map(Number).sort((x,y)=>x-y).forEach(k=>{ cM+=parJour[k].mise; cN+=parJour[k].net; curve.push(cM?Math.round(cN/cM*100):0); });
+    curveTout=true;
+  }
+  return Object.assign({}, a, { seul, curve, curveTout, picks, won, hit:picks ? Math.round(won/picks*100) : 0, staked:Math.round(staked), net,
     roi:staked ? Math.round(net/staked*100) : 0, avgWinOdd:nW ? +(sW/nW).toFixed(2) : 0, bestOdd:Math.max(+a.bestOdd||0, R.best) });
 }
 function sptNomRush(){ const m=spv2Modes(); return m.length>1 ? "Rush" : (m[0]==="reel" ? sprL("Rush Réel","Real Rush") : sprL("Rush Fictif","Fictional Rush")); }
@@ -25316,8 +25345,8 @@ spv2StatsTout = function(F, d){
 };
 // Avis en tête de « Tout Tactizo » (texte N2a « Rush n'entre pas dans ces indicateurs… ») : exact quand Rush est réuni.
 function sptAvis(){ const n=sptNomRush();
-  return sptTypo(sprL(`Pronos joués, réussite, ROI et cotes gagnantes réunissent tes Ligues et ${n} (un duel Rush = un pronostic). Évolution et Par sport : Ligues seulement. Points, capitaux, divisions et résultats nets restent propres à chaque jeu.`,
-                      `Picks played, hit rate, ROI and winning odds combine your Leagues and ${n} (one Rush duel = one pick). Progress and By sport: Leagues only. Points, capital, divisions and net results stay specific to each game.`)); }
+  return sptTypo(sprL(`Pronos joués, réussite, ROI et cotes gagnantes réunissent tes Ligues et ${n} (un duel Rush = un pronostic), et l'Évolution du ROI aussi. Par sport : Ligues seulement. Points, capitaux, divisions et résultats nets restent propres à chaque jeu.`,
+                      `Picks played, hit rate, ROI and winning odds combine your Leagues and ${n} (one Rush duel = one pick), and so does ROI over time. By sport: Leagues only. Points, capital, divisions and net results stay specific to each game.`)); }
 const sptVueAvant = viewStatsV2;
 viewStatsV2 = function(){
   const h=sptVueAvant.apply(this, arguments);
@@ -25499,8 +25528,8 @@ const sppfAvisAvant = sptAvis;
 sptAvis = function(){
   if(!sppfDossierTout(statsVue())) return sppfAvisAvant.apply(this, arguments);
   const n=sptNomRush();
-  return sptTypo(sprL(`Pronos joués, réussite, ROI, cotes gagnantes et tes points forts réunissent tes Ligues et ${n} (un duel Rush = un pronostic). Évolution et Par sport : Ligues seulement. Points, capitaux, divisions et résultats nets restent propres à chaque jeu.`,
-                      `Picks played, hit rate, ROI, winning odds and your strengths combine your Leagues and ${n} (one Rush duel = one pick). Progress and By sport: Leagues only. Points, capital, divisions and net results stay specific to each game.`)); };
+  return sptTypo(sprL(`Pronos joués, réussite, ROI, cotes gagnantes et tes points forts réunissent tes Ligues et ${n} (un duel Rush = un pronostic), et l'Évolution du ROI aussi. Par sport : Ligues seulement. Points, capitaux, divisions et résultats nets restent propres à chaque jeu.`,
+                      `Picks played, hit rate, ROI, winning odds and your strengths combine your Leagues and ${n} (one Rush duel = one pick), and so does ROI over time. By sport: Leagues only. Points, capital, divisions and net results stay specific to each game.`)); };
 const sppfPerimAvant = spv2Perimetre;
 spv2Perimetre = function(){
   if(SPV2.type==="tout" && sppfDossierTout(statsVue()))
