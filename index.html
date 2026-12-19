@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.77";
+const APP_VERSION = "v8.557.78";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -29172,7 +29172,13 @@ function nvRushMode(mode){
 function nvComb(x){ const c=x && x.combine; if(!(c && typeof c==="object" && c.id)) return null;
   // 19/12 (Hervé) : un match terminé du combiné, résultat pas encore découvert → sa ligne « 🎁 à découvrir » dans le groupe (rien d'autre n'est dit)
   const dec=(Array.isArray(c.jambes)?c.jambes:[]).filter(j=>j && j.statut==="a_decouvrir").map(j=>String(j.domicile||"?")+"–"+String(j.exterieur||"?"));
-  return { id:String(c.id), n:Math.max(2, Math.floor(+c.n)||2), dec }; }
+  // ⟦COMBINE-JAMBE-BONNE⟧ 19/12 (Hervé) : MON match du combiné terminé et bon → « ✓ gagné · attend Barcelona 21:00 » (plus de faux direct)
+  const J=Array.isArray(c.jambes)?c.jambes:[], moi=J.find(j=>j && j.moi===true), att=J.filter(j=>j && j.statut==="a_jouer" && j.moi!==true)
+    .sort((a,b)=>(Date.parse(a.coup_envoi_prevu||"")||0)-(Date.parse(b.coup_envoi_prevu||"")||0))[0];
+  const bon=!!(moi && moi.statut==="bon"), attend=bon && att ? { nom:String(att.domicile||"?"), ko:Date.parse(att.coup_envoi_prevu||"")||null } : null;
+  return { id:String(c.id), n:Math.max(2, Math.floor(+c.n)||2), dec, bon, attend }; }
+function nvJambeBonne(x){ return !!(x && x.comb && x.comb.bon); }
+function nvJambeAttend(x){ const a=x && x.comb && x.comb.attend; return a ? `<span class="nv-adv nv-attend"> · ${t("attend {a}",{a:esc(a.nom)})}${a.ko?" "+esc(nvHeure(a.ko)):""}</span>` : ""; }
 function nvCombTete(x, vus){ if(!x || !x.comb || vus.has(x.comb.id)) return ""; vus.add(x.comb.id);
   return `<div class="nv-comb" data-combine="${esc(x.comb.id)}" style="font-size:12px;font-weight:800;letter-spacing:.02em;color:#b9a3f0;margin:8px 4px 2px">🔗 ${t("Combiné ×{a}",{a:x.comb.n})}</div>`
     + (x.comb.dec||[]).map(nm=>`<button type="button" class="nv-act dec nv-comb-dec" data-nv-rush="decouvrir" onclick="nvOuvrirMode('reel',true)"><span class="nv-pt"></span><span class="nv-t">🔗 ${esc(nm)}</span><span class="nv-q">🎁 ${t("à découvrir")}</span></button>`).join(""); }
@@ -29416,7 +29422,7 @@ function nvBlocRush(){
   let ligne=""; const cvus=new Set();
   if(r && r.live){   // 1) un match par ligne, chacun son direct, chacun ouvre son duel (où l'on chambre)
     const L=r.lives && r.lives.length ? r.lives : [{ id:null, rencontre:r.rencontre, rid:r.rid, sport:r.sport, ko:r.ko, duelLive:r.duelLive, adversaire:null }];
-    ligne+=L.map((x,i)=>`${nvCombTete(x, cvus)}<button type="button" class="nv-act live" id="nvRushAction${i?i+1:""}" data-nv-rush="live"${x.id?` data-engagement="${esc(x.id)}"`:""} onclick="nvOuvrirMode('reel',false${x.id?`,'${esc(x.id)}'`:""})"><span class="nv-pt"></span><span class="nv-t">${esc(nvCombNom(x, x.rencontre||t("Duel en cours")))}${x.adversaire?`<span class="nv-adv"> · ${t("contre {a}",{a:esc(x.adversaire)})}${nvDdApparie(x.id)?` <span class="nv-dd" data-dd="1">⚔️ ${t("défi")}</span>`:""} 😏</span>`:""}</span><span class="nv-q"${i?"":` id="nvRushDirect"`} data-rid="${esc(x.rid||"")}">${esc(nvRushDirect(x))}</span></button>`).join("");
+    ligne+=L.map((x,i)=>`${nvCombTete(x, cvus)}<button type="button" class="nv-act live" id="nvRushAction${i?i+1:""}" data-nv-rush="live"${x.id?` data-engagement="${esc(x.id)}"`:""} onclick="nvOuvrirMode('reel',false${x.id?`,'${esc(x.id)}'`:""})"><span class="nv-pt"></span><span class="nv-t">${esc(nvCombNom(x, x.rencontre||t("Duel en cours")))}${x.adversaire?`<span class="nv-adv"> · ${t("contre {a}",{a:esc(x.adversaire)})}${nvDdApparie(x.id)?` <span class="nv-dd" data-dd="1">⚔️ ${t("défi")}</span>`:""} 😏</span>`:""}</span><span class="nv-q"${i?"":` id="nvRushDirect"`} data-rid="${esc(x.rid||"")}"${nvJambeBonne(x)?' style="color:#3ecf8e;font-weight:800"':""}>${nvJambeBonne(x)?"✓ "+t("gagné"):esc(nvRushDirect(x))}</span></button>`).join("");
   }
   if(r && r.aDecouvrir)   // 2) bug du 11/12 : un match terminé ne cache plus les autres matchs en cours
     ligne+=`<button type="button" class="nv-act dec" id="${r.live?"nvRushDecouvrir":"nvRushAction"}" data-nv-rush="decouvrir" onclick="nvOuvrirMode('reel',true)"><span class="nv-pt"></span><span class="nv-t">🎁 ${r.nbADecouvrir>1 ? t("Découvre tes résultats") : t("Découvre ton résultat")}</span>${NV_CHEV}</button>`;
@@ -29544,7 +29550,7 @@ Object.assign(EN, {
   "à égalité avec {a}":"level with {a}", "devant {a} de {b}":"ahead of {a} by {b}", "Défi":"Challenge", "relevé":"done", "Suivis":"Following",
   "{a} te défie":"{a} challenges you", "{a} te propose un duel":"{a} offers you a duel", "Relever":"Accept",
   "contre {a}":"vs {a}", "Duel contre {a}":"Duel vs {a}", "Défier un suivi sur ce match":"Challenge a follow on this match", "Défier un suivi sur {m}":"Challenge a follow on {m}", "Défi de {a} relevé":"{a}'s challenge accepted", "défi":"challenge",
-  "{a} défis en cours":"{a} challenges on", "{a} te passe devant":"{a} overtakes you", "Défie un de tes suivis":"Challenge one of your follows",
+  "{a} défis en cours":"{a} challenges on", "attend {a}":"waiting for {a}", "{a} te passe devant":"{a} overtakes you", "Défie un de tes suivis":"Challenge one of your follows",
   "Ramène-les dans l'arène":"Bring them back to the arena",
 });
 // geste Rush accepté (duel validé, défi relevé…) : défi de la semaine et défis reçus relus
@@ -29815,7 +29821,7 @@ function v2BlocRush(r){
   const sous = o && o.etat==="accessible" && +o.manque>0 ? t("encore {a} pour monter",{a:nvPts(+o.manque)}) : (s[1]||"");
   let h=v2Nav("v2RushReel", "nvOuvrirMode('reel',false)", `⚡ ${t("Rush Réel")} · <b>${esc(s[0]||"")}</b>`, esc(sous), "v2-entree");
   const L=r.lives && r.lives.length ? r.lives : [], cvus=new Set();
-  h+=L.map((x,i)=>`${nvCombTete(x, cvus)}<button type="button" class="nv-act live" id="v2RushLive${i}" onclick="nvOuvrirMode('reel',false${x.id?`,'${esc(x.id)}'`:""})"><span class="nv-pt"></span><span class="nv-t">${esc(nvCombNom(x, x.rencontre||t("Duel en cours")))}${x.adversaire?`<span class="nv-adv"> · ${t("contre {a}",{a:esc(x.adversaire)})} 😏</span>`:""}</span><span class="nv-q" data-rid="${esc(x.rid||"")}">${esc(nvRushDirect(x))}</span></button>`).join("");
+  h+=L.map((x,i)=>`${nvCombTete(x, cvus)}<button type="button" class="nv-act live" id="v2RushLive${i}"${nvJambeBonne(x)?' data-bon="1"':""} onclick="nvOuvrirMode('reel',false${x.id?`,'${esc(x.id)}'`:""})">${nvJambeBonne(x)?"":'<span class="nv-pt"></span>'}<span class="nv-t">${esc(nvCombNom(x, x.rencontre||t("Duel en cours")))}${nvJambeBonne(x)?nvJambeAttend(x):(x.adversaire?`<span class="nv-adv"> · ${t("contre {a}",{a:esc(x.adversaire)})} 😏</span>`:"")}</span><span class="nv-q" data-rid="${esc(x.rid||"")}"${nvJambeBonne(x)?' style="color:#3ecf8e;font-weight:800"':""}>${nvJambeBonne(x)?"✓ "+t("gagné"):esc(nvRushDirect(x))}</span></button>`).join("");
   h+=(r.avants||[]).map((x,i)=>`${nvCombTete(x, cvus)}<button type="button" class="nv-act avant" id="v2RushAvant${i}" onclick="nvOuvrirMode('reel',false,'${esc(x.id)}')"><span class="nv-t">⏳ ${esc(nvCombNom(x, x.rencontre))}</span><span class="nv-q">${x.ko?esc(nvHeure(x.ko)):""}</span></button>`).join("");
   const sv=nvLigneSuivisNeuf(NV.suivis.d), df=nvLigneDefi().replace('onclick="badgesOuvrir()"', `onclick="nvOuvrirAccueilRush('defis')"`);   // 18/12 (Hervé) : défi → onglet Défis de Rush
   if(df || sv) h+=`<div class="nv-rl">${df}${sv}</div>`;
