@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.85";
+const APP_VERSION = "v8.557.86";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -29990,6 +29990,189 @@ render = function(){
   try{ const h=$("homeBtn"); if(h) h.title=t("Accueil"); }catch(e){}
   return r;
 };
+
+/* ⟦MAESTRO-AIDE⟧ 20/12 (Hervé : « un genre de petit aide en ligne … le maestro avec help … tu ne veux plus de cette aide tu reclic ») —
+   ÉTAPE 1 = ACCUEIL, COMPTE ADMIN SEUL (test d'Hervé avant toute activation). Petit Maestro « Aide » en haut à droite du bandeau ;
+   aide active : UNE bulle (texte validé par Hervé le 20/12) + UN doigt animé sur le bouton à toucher, l'action la plus urgente :
+   résultat à découvrir › heure limite (choix des matchs, pronos, préparation) › enchères de trêve › duel Rush › potes à inviter ;
+   sinon une phrase d'attente sans doigt. × ferme la bulle, le doigt reste (le toucher rouvre la bulle) ; toucher le Maestro coupe /
+   rallume l'aide. Rien n'est envoyé au serveur : état dans le localStorage (pl_aide_v1). Lien https://tactizo.com/?aide=nouveau :
+   repart comme un nouveau joueur (bienvenue + aide active) ; ?aide=off / ?aide=on. Coupure : aideOk() → false. */
+const AIDE_CLE="pl_aide_v1", AIDE_IMG="img/qg-tactizo-maestro-doigt-leve.png";
+function aideOk(){ return !!(AUTH && AUTH.id===ADMIN_ID); }
+function aideLire(){ try{ const o=JSON.parse(localStorage.getItem(AIDE_CLE)||"null");
+  if(o && typeof o==="object") return { on:o.on!==false, bienvenue:o.bienvenue===true, fermes:(o.fermes && typeof o.fermes==="object") ? o.fermes : {} }; }catch(e){}
+  return { on:true, bienvenue:false, fermes:{} }; }   // jamais vu = nouveau joueur : aide active d'office
+function aideEcrire(o){ try{ const k=Object.keys(o.fermes||{}); if(k.length>40) k.slice(0,k.length-40).forEach(x=>delete o.fermes[x]);
+  localStorage.setItem(AIDE_CLE, JSON.stringify(o)); }catch(e){} }
+(function(){ try{ const q=new URLSearchParams(location.search), a=q.get("aide"); if(a!=="nouveau" && a!=="on" && a!=="off") return;
+  if(a==="nouveau") localStorage.removeItem(AIDE_CLE); else { const o=aideLire(); o.on=(a==="on"); o.fermes={}; aideEcrire(o); }
+  const u=new URL(location.href); u.searchParams.delete("aide"); history.replaceState(history.state, "", u.pathname+(u.search||"")+(u.hash||"")); }catch(e){} })();
+function aideQuand(ts){ if(!ts) return ""; const d=new Date(ts), now=new Date(), loc=lang==="en"?'en-GB':'fr-FR', hm=d.toLocaleTimeString(loc,{hour:'2-digit',minute:'2-digit'});
+  if(d.toDateString()===now.toDateString()) return hm;
+  if(new Date(now.getTime()+86400000).toDateString()===d.toDateString()) return t("demain {a}",{a:hm});
+  return d.toLocaleDateString(loc,{day:'2-digit',month:'2-digit'})+" "+hm; }
+function aideJour(ts){ return ts ? new Date(ts).toLocaleDateString(lang==="en"?'en-GB':'fr-FR',{day:'2-digit',month:'2-digit'}) : ""; }
+// L'étape du moment : { cle, txt (HTML), cible (sélecteur dans #nvAccueil) | null, choix } ; null = données pas encore chargées.
+function aideEtape(){
+  if(!homeTodoLoaded) return null;
+  const rushOk=nvRushOk(); if(rushOk && !(NV.rush && NV.rush.resume && NV.rush.resume.reel)) return null;
+  const r=rushOk ? nvRushMode("reel") : null;
+  const ligues=(myLeagues||[]).filter(m=>m.lg && m.pid && m.lg.status!=="done");
+  const todo=(homeTodo||[]).filter(x=>x && x.lg && x.kind!=="declencher");
+  const plusieurs=ligues.length>1, nomL=x=>plusieurs ? `<b>${esc(x.lg.name)}</b> · ` : "";
+  const ligneL=x=>`#v2AFaire [data-nv-kind="${x.kind}"][data-nv-ligue="${x.lg.id}"]`;
+  if(!ligues.length && !(r && r.commence)) return { cle:"vide", choix:true, cible:null,
+    txt:t("Par quoi tu commences ? Tout se joue avec de l'argent fictif, jamais du vrai.") };
+  // 1. résultat à découvrir
+  const res=todo.find(x=>x.kind==="resultats" || x.kind==="coulisses" || x.kind==="prepdeclencher" || x.kind==="treve" || x.kind==="trevedeclencher");
+  if(res){
+    const txt = res.kind==="resultats" ? t("Les résultats de la journée {a} sont tombés. Viens voir si tu as gagné ton duel !",{a:res.jour})
+      : (res.kind==="coulisses" || res.kind==="prepdeclencher") ? t("La préparation est terminée. Regarde ce que chacun a remporté avant la 1ʳᵉ journée.")
+      : t("La trêve est finie ! Regarde ce que chacun a recruté aux enchères.");
+    return { cle:"res:"+res.kind+":"+res.lg.id+":"+(res.jour|0), cible:ligneL(res), txt:"👆 "+nomL(res)+txt };
+  }
+  if(r && r.aDecouvrir){
+    const m=r.decNom ? `<b>${esc(r.decNom)}</b>` : "";
+    const txt = r.nbADecouvrir>1 ? (m ? t("Tu as {n} résultats à découvrir, le premier est {m}.",{n:r.nbADecouvrir,m}) : t("Tu as {n} résultats à découvrir.",{n:r.nbADecouvrir}))
+      : (m ? t("Ton résultat de {m} est arrivé ! Viens voir si tu as gagné.",{m}) : t("Ton résultat est arrivé ! Viens voir si tu as gagné."));
+    return { cle:"rdec:"+(r.decNom||"")+":"+r.nbADecouvrir, cible:"#v2RushDecouvrir", txt:"👆 "+txt };
+  }
+  // 2. heure limite (la plus proche)
+  const lim=todo.filter(x=>x.kind==="choix" || x.kind==="pronos" || x.kind==="prep").sort((a,b)=>(a.deadline||9e15)-(b.deadline||9e15))[0];
+  if(lim){
+    const h=aideQuand(lim.deadline);
+    const txt = lim.kind==="prep" ? t("Ta ligue se prépare ! Vote le gage et place tes enchères avant le début de la saison.")
+      : (lim.kind==="choix" && !lim.auto) ? (h ? t("C'est toi qui choisis les matchs de ce duel ! Tu as jusqu'à {h}.",{h}) : t("C'est toi qui choisis les matchs de ce duel !"))
+      : (h ? t("À toi de parier ! Choisis tes équipes et ta mise avant {h}. Celui qui gagne le plus d'argent remporte le duel.",{h})
+           : t("À toi de parier ! Choisis tes équipes et ta mise. Celui qui gagne le plus d'argent remporte le duel."));
+    return { cle:"lim:"+lim.kind+":"+lim.lg.id+":"+(lim.lg.current_day|0), cible:ligneL(lim), txt:"👆 "+nomL(lim)+txt };
+  }
+  // 3. enchères de trêve
+  const tb=todo.find(x=>x.kind==="trevebid");
+  if(tb){ const d=aideJour(tb.deadline);
+    return { cle:"trevebid:"+tb.lg.id, cible:ligneL(tb), txt:"👆 "+nomL(tb)+(d ? t("C'est la trêve ! Tu as 40 € pour recruter des bonus aux enchères avant le {d}. Ce que tu ne dépenses pas est ajouté à ton capital.",{d})
+      : t("C'est la trêve ! Tu as 40 € pour recruter des bonus aux enchères. Ce que tu ne dépenses pas est ajouté à ton capital.")) }; }
+  // 4. Rush
+  if(r && !r.commence){ const c=document.querySelector("#nvPremierDuel") ? "#nvPremierDuel" : "#nvDecouvrirRush";
+    return { cle:"rpremier", cible:c, txt:"👆 "+t("Lance ton premier duel : choisis un vrai match, mise, et affronte un autre joueur. Gagne des points pour monter de division.") }; }
+  // duel en cours + un autre permis : même règle que le paquet Rush (ajoutS : multi actif, rien à découvrir, peut_parier, un duel ouvert)
+  const ER=NV.rush.etat && NV.rush.etat.reel;
+  const ouv=ER && Array.isArray(ER.engagements_ouverts) ? ER.engagements_ouverts.filter(x=>!(x && x.combine && x.combine.etat==="perdu")) : [];
+  if(r && !r.bloque && ER && ER.multi && ER.multi.actif===true && !ER.a_decouvrir && ER.peut_parier===true && ouv.length>0)
+    return { cle:"rautre", cible:document.querySelector("#v2RushJouer") ? "#v2RushJouer" : "#v2RushReel", txt:"⏳ "+t("Ton duel est lancé, résultat après le match.")+"<br>👆 "+t("Tu peux en lancer un autre en attendant !") };
+  if(r && r.peutChoisir){
+    if(ligues.length) return { cle:"rajour", cible:"#v2RushJouer", txt:"😌 "+t("Tout est à jour ! Envie de jouer en attendant ?")+" 👆 "+t("Lance un duel Rush.") };
+    const o=NV.rush.etat && NV.rush.etat.reel && NV.rush.etat.reel.statut && NV.rush.etat.reel.statut.objectif;
+    const obj = o && o.etat==="accessible" && +o.manque>0 && r.division ? " "+t("Encore {a} pour monter en {b}.",{a:nvPts(+o.manque), b:nvSvDiv((+r.division||7)-1)}) : "";
+    return { cle:"rjouer", cible:"#v2RushJouer", txt:"👆 "+t("Tu peux jouer un duel !")+obj };
+  }
+  // 5. potes à inviter
+  const lob=ligues.find(m=>m.lg.status==="lobby");
+  if(lob) return { cle:"lobby:"+lob.lg.id, cible:"#v2Ligue-"+lob.lg.id, txt:"👆 "+(plusieurs?`<b>${esc(lob.lg.name)}</b> · `:"")+t("Ta ligue attend tes potes ! Partage ton code pour qu'ils te rejoignent.") };
+  // 6. rien à faire : une phrase d'attente, sans doigt
+  const tplM=t("modifiable jusqu'à {a}").split("{a}")[0], tplA=t("attente de ton adversaire");
+  for(const m of ligues){ if(m.lg.status!=="running") continue;
+    const a=nvAttente(m), tx=String(a.txt||""), pre=plusieurs?`<b>${esc(m.lg.name)}</b> · `:"";
+    if(tplM && tx.indexOf(tplM)===0) return { cle:"joue:"+m.lg.id, cible:null, txt:"✅ "+pre+t("C'est joué ! Tu peux encore modifier jusqu'à {h}. Suis tes matchs en direct juste en dessous.",{h:tx.slice(tplM.length)}) };
+    if(tx.indexOf(tplA)===0) return { cle:"adv:"+m.lg.id, cible:null, txt:"⏳ "+pre+t("Tu as joué, ton adversaire pas encore. Rien à faire pour l'instant.") };
+    const D=NV_DUELS[m.lg.id]; if(D && D.parie) return { cle:"joue2:"+m.lg.id, cible:null, txt:"✅ "+pre+t("C'est joué ! Suis tes matchs en direct juste en dessous.") };
+  }
+  const tr=ligues.find(m=>m.lg.status==="truce");
+  if(tr){ const st=tr.lg.prep_summary && tr.lg.prep_summary.treve_st, d=aideJour(st && st.deadline ? new Date(st.deadline).getTime() : 0);
+    return { cle:"trevefaite:"+tr.lg.id, cible:null, txt:"✅ "+(plusieurs?`<b>${esc(tr.lg.name)}</b> · `:"")+(d ? t("Tes enchères sont placées. Résultat à la fin de la trêve, le {d}.",{d}) : t("Tes enchères sont placées. Résultat à la fin de la trêve.")) }; }
+  if(r && (r.engage || (r.lives && r.lives.length))) return { cle:"rlance", cible:null, txt:"⏳ "+t("Ton duel est lancé. Résultat après le match.") };
+  return { cle:"calme", cible:null, txt:"😌 "+t("Tout est à jour ! Reviens après les matchs.") };
+}
+(function(){ const st=document.createElement("style"); st.id="aideCss"; st.textContent=[
+  ".aide-badge{position:absolute;top:8px;right:8px;z-index:3;display:flex;flex-direction:column;align-items:center;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}",
+  ".aide-tete{width:52px;height:52px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 30%,#4c3a8f,#15102c 75%);border:2px solid #fbbf24;box-shadow:0 4px 12px rgba(0,0,0,.55)}",
+  ".aide-tete img{width:84px;max-width:none;height:auto;display:block;margin:-1px 0 0 -10px}",
+  ".aide-pill{margin-top:-9px;position:relative;padding:1px 8px;border-radius:999px;font-size:10.5px;font-weight:800;letter-spacing:.3px;background:#fbbf24;color:#1a1433;box-shadow:0 2px 6px rgba(0,0,0,.45)}",
+  ".aide-badge.on .aide-tete{animation:aideHalo 2.2s ease-in-out infinite}",
+  ".aide-badge.off .aide-tete{filter:grayscale(1);opacity:.75;border-color:#94a3b8}",
+  ".aide-badge.off .aide-pill{background:#475569;color:#e2e8f0}",
+  "@keyframes aideHalo{0%,100%{box-shadow:0 4px 12px rgba(0,0,0,.55),0 0 0 0 rgba(251,191,36,.6)}50%{box-shadow:0 4px 12px rgba(0,0,0,.55),0 0 0 7px rgba(251,191,36,0)}}",
+  ".aide-bulle{position:relative;display:flex;gap:8px;align-items:flex-end;margin:12px 0 4px;padding:12px 30px 12px 6px;border-radius:16px;background:linear-gradient(135deg,#2c2160,#191334);border:1.5px solid rgba(251,191,36,.75);box-shadow:0 8px 20px rgba(0,0,0,.45);animation:aideEntree .35s ease-out}",
+  ".aide-bulle::before{content:'';position:absolute;top:-8px;right:30px;width:13px;height:13px;background:#2c2160;border-left:1.5px solid rgba(251,191,36,.75);border-top:1.5px solid rgba(251,191,36,.75);transform:rotate(45deg)}",
+  ".aide-bulle>img{width:66px;height:auto;flex:none;margin:-4px 0 -12px}",
+  ".aide-txt{flex:1;font-size:14px;line-height:1.45;color:#f5f3ff;padding-bottom:2px}",
+  ".aide-nom{font-size:11px;font-weight:800;letter-spacing:.5px;color:#fbbf24;margin-bottom:2px}",
+  ".aide-x{position:absolute;top:4px;right:6px;background:none;border:0;color:#cbd5e1;font-size:20px;line-height:1;padding:4px;cursor:pointer}",
+  ".aide-choix{display:flex;flex-direction:column;gap:8px;margin-top:10px}",
+  ".aide-choix button{text-align:left;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#fff;font-weight:800;font-size:15px;cursor:pointer}",
+  ".aide-choix button small{display:block;font-weight:500;opacity:.85;font-size:12.5px;margin-top:2px}",
+  ".aide-ok{margin-top:10px;padding:8px 16px;border-radius:999px;border:0;background:#fbbf24;color:#1a1433;font-weight:800;font-size:14px;cursor:pointer}",
+  "@keyframes aideEntree{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}",
+  ".aide-cible{animation:aideLueur 1.6s ease-in-out infinite !important;position:relative}",
+  "@keyframes aideLueur{0%,100%{box-shadow:0 0 0 2px rgba(251,191,36,.95),0 0 0 0 rgba(251,191,36,.55)}50%{box-shadow:0 0 0 2px rgba(251,191,36,1),0 0 0 9px rgba(251,191,36,0)}}",
+  ".aide-doigt{position:fixed;z-index:60;width:56px;height:60px;cursor:pointer;-webkit-tap-highlight-color:transparent}",
+  ".aide-main{position:absolute;left:6px;top:8px;font-size:42px;line-height:1;filter:drop-shadow(0 4px 6px rgba(0,0,0,.6));animation:aideTape 1.3s ease-in-out infinite}",
+  ".aide-onde{position:absolute;left:7px;top:-6px;width:26px;height:26px;border-radius:50%;border:3px solid #fbbf24;opacity:0;animation:aideOnde 1.3s ease-out infinite}",
+  "@keyframes aideTape{0%,100%{transform:translateY(0)}40%{transform:translateY(-12px)}55%{transform:translateY(-9px) scale(.94)}70%{transform:translateY(-4px)}}",
+  "@keyframes aideOnde{0%,45%{transform:scale(.3);opacity:0}55%{opacity:.95}100%{transform:scale(1.9);opacity:0}}"
+].join("\n"); document.head.appendChild(st); })();
+function aideBadgeHTML(){ return `<button type="button" class="aide-badge" id="aideMaestro" onclick="aideBascule()" aria-label="${t("Aide")}"><span class="aide-tete"><img src="${AIDE_IMG}" alt=""></span><span class="aide-pill">${t("Aide")}</span></button>`; }
+function aideBulleHTML(e, bienvenue){
+  const pseudo=esc((AUTH&&AUTH.name)||"");
+  if(bienvenue) return `<img src="${AIDE_IMG}" alt=""><div class="aide-txt"><div class="aide-nom">MAESTRO</div>👋 ${t("Salut {a}, je suis le Maestro ! Je te guide pas à pas. Touche-moi en haut quand tu veux me couper.",{a:pseudo})}
+    <div><button type="button" class="aide-ok" id="aideOk" onclick="aideBienvenueVue()">${t("C'est parti !")}</button></div></div>`;
+  const choix = e.choix ? `<div class="aide-choix">${nvRushOk() ? `<button type="button" id="aideChoixRush" onclick="aideChoisir('rush')">⚡ ${t("Rush")}<small>${t("Des duels rapides contre d'autres joueurs, quand tu veux.")}</small></button>` : ""}
+    <button type="button" id="aideChoixLigue" onclick="aideChoisir('ligue')">🏆 ${t("Ligue")}<small>${t("Un championnat entre potes, un duel par journée.")}</small></button></div>` : "";
+  return `<img src="${AIDE_IMG}" alt=""><div class="aide-txt"><div class="aide-nom">MAESTRO</div>${e.txt}${choix}</div>
+    <button type="button" class="aide-x" id="aideFermer" onclick="aideFermer()" aria-label="${t("Fermer")}">×</button>`;
+}
+const AIDE={ e:null, doigt:null, cible:null };
+function aideRetirerDoigt(){ if(AIDE.doigt){ AIDE.doigt.remove(); AIDE.doigt=null; } document.querySelectorAll(".aide-cible").forEach(x=>x.classList.remove("aide-cible")); AIDE.cible=null; }
+function aideNettoyer(){ aideRetirerDoigt(); const b=document.getElementById("aideBulle"); if(b) b.remove(); }
+function aidePlacer(){
+  const d=AIDE.doigt, c=AIDE.cible; if(!d) return;
+  if(!c || !c.isConnected){ aideRetirerDoigt(); return; }
+  const r=c.getBoundingClientRect();
+  if(!r.width || !r.height){ d.style.display="none"; return; }
+  d.style.display=""; d.style.left=Math.round(r.right-70)+"px"; d.style.top=Math.round(r.bottom-14)+"px";
+}
+function aideMaj(){
+  const acc=document.getElementById("nvAccueil");
+  if(!aideOk() || S.view!=="accueil" || !acc){ aideNettoyer(); return; }
+  const st=aideLire(), hero=document.getElementById("nvHero");
+  if(hero){ let b=document.getElementById("aideMaestro"); if(!b){ hero.insertAdjacentHTML("beforeend", aideBadgeHTML()); b=document.getElementById("aideMaestro"); }
+    b.classList.toggle("on", st.on); b.classList.toggle("off", !st.on); }
+  if(!st.on){ aideNettoyer(); return; }
+  const bienvenue=!st.bienvenue, e=aideEtape(); if(!e && !bienvenue){ aideNettoyer(); return; }
+  AIDE.e=e;
+  // bulle (refaite seulement si son contenu change : pas de clignotement à chaque passage)
+  const html=aideBulleHTML(e||{}, bienvenue), cle=bienvenue ? "bienvenue" : e.cle, ferme=!bienvenue && st.fermes[e.cle]===1;
+  let bu=document.getElementById("aideBulle");
+  if(ferme){ if(bu) bu.remove(); }
+  else if(!bu || bu.dataset.cle!==cle || bu.dataset.h!==String(html.length)+":"+html.slice(-60)){
+    if(!bu){ bu=document.createElement("div"); bu.id="aideBulle"; bu.className="aide-bulle"; }
+    bu.dataset.cle=cle; bu.dataset.h=String(html.length)+":"+html.slice(-60); bu.innerHTML=html;
+    const apres=hero || acc.firstElementChild; if(apres && apres.nextElementSibling!==bu) apres.insertAdjacentElement("afterend", bu);
+  } else if(hero && hero.nextElementSibling!==bu) hero.insertAdjacentElement("afterend", bu);
+  // doigt
+  const cible=(!bienvenue && e && e.cible) ? acc.querySelector(e.cible) : null;
+  if(!cible){ aideRetirerDoigt(); return; }
+  if(AIDE.cible!==cible){ aideRetirerDoigt(); AIDE.cible=cible; cible.classList.add("aide-cible"); }
+  if(!AIDE.doigt){ const d=document.createElement("div"); d.className="aide-doigt"; d.id="aideDoigt"; d.setAttribute("role","button"); d.setAttribute("aria-label", t("Aide"));
+    d.innerHTML='<span class="aide-onde"></span><span class="aide-main">👆</span>'; d.onclick=aideRouvrir; document.body.appendChild(d); AIDE.doigt=d; }
+  aidePlacer();
+}
+function aideBascule(){ const o=aideLire(); o.on=!o.on; if(o.on) o.fermes={}; aideEcrire(o); aideMaj();
+  try{ toast(o.on ? t("Le Maestro est là pour t'aider.") : t("Le Maestro se retire. Touche-le pour le rappeler.")); }catch(e){} }
+function aideBienvenueVue(){ const o=aideLire(); o.bienvenue=true; aideEcrire(o); aideMaj(); }
+function aideFermer(){ const o=aideLire(); if(AIDE.e && AIDE.e.cle){ o.fermes[AIDE.e.cle]=1; aideEcrire(o); } aideMaj(); }
+function aideRouvrir(){ const o=aideLire(); if(AIDE.e && AIDE.e.cle) delete o.fermes[AIDE.e.cle]; aideEcrire(o); aideMaj();
+  const b=document.getElementById("aideBulle"); if(b) try{ b.scrollIntoView({behavior:"smooth", block:"center"}); }catch(e){} }
+function aideChoisir(q){
+  if(q==="rush"){ const b=document.getElementById("nvPremierDuel") || document.getElementById("nvDecouvrirRush"); if(b) b.click(); else if(nvRushOk()) nvOuvrirMode("reel", false, null, true); return; }
+  if(typeof openTuto2==="function") openTuto2("ligues");
+}
+const aideRenduOrigine = render;
+render = function(){ const r=aideRenduOrigine.apply(this, arguments); try{ aideMaj(); }catch(e){} return r; };
+window.addEventListener("scroll", ()=>{ try{ aidePlacer(); }catch(e){} }, true);
+window.addEventListener("resize", ()=>{ try{ aidePlacer(); }catch(e){} });
+setInterval(()=>{ try{ if(aideOk() || AIDE.doigt) aideMaj(); }catch(e){} }, 1000);
 
 /* ── 3. ONGLET LIGUES = QG ───────────────────────────────────────────────────────────────────────────────────────────── */
 rushTestCarteHTML = function(){ return ""; };   // carte Rush du QG retirée (Rush a son onglet et son bloc d'Accueil)
