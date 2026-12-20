@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.87";
+const APP_VERSION = "v8.557.88";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -14149,7 +14149,7 @@ window.addEventListener("message", e=>{
   if(!RT.fenetre || e.source!==RT.fenetre || e.origin!=="null") return;
   const d=e.data;
   if(!d || typeof d!=="object" || Array.isArray(d) || d.canal!==RUSH_TEST_CANAL || d.v!==1) return;
-  if(d.type==="capacites"){ try{ RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"capacites", v:1, regles:"app", options:rqlOptionsPont().concat(typeof v2Ok==="function" && v2Ok() ? ["rushv2"] : []) }, "*"); }catch(x){} return; }   // ⟦RUSH-QUOTA-REEL⟧ + options annoncées
+  if(d.type==="capacites"){ try{ RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"capacites", v:1, regles:"app", options:rqlOptionsPont().concat(typeof v2Ok==="function" && v2Ok() ? ["rushv2"] : [], typeof rushReelOk==="function" && rushReelOk() ? ["rushreel"] : []) }, "*"); }catch(x){} return; }   // ⟦RUSH-QUOTA-REEL⟧ + options annoncées ; ⟦RUSH-REEL-DIRECT⟧ 20/12 « rushreel » (compte admin : Rush s'ouvre sur le Réel)
   if(d.type==="option"){ const L=rqlOptionsPont(), i=L.indexOf(d.cle); if(i>=0 && typeof showPremiumInfo==="function") showPremiumInfo(L[i]); return; }   // ⟦RUSH-QUOTA-REEL⟧ fiche Boutique demandée par l'iframe (clé en liste blanche)
   if(d.type==="regles"){ if(typeof openTuto2==="function"){ if(S.view!=="tuto2") openTuto2("rush"); } else if(!(S.view==="rulesfull" && RG.onglet==="rush")) openRulesFull("rush"); }   // 22/10 : accueil Rush → tutoriel Rush
   if(d.type==="retour" && d.vers==="palmares" && typeof retourPalmares!=="undefined" && retourPalmares==="rush"){ retourPalmares=null; palmView="moi"; openPalmares(); }   // 25/10 : bilan Rush → Palmarès
@@ -29756,7 +29756,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "a4072fe6cef247217680766fe8529ac471daaa60882762fce4fef8f83d7c5d91";
+const RUSH_PAQUET_V2_SHA = "57d157f3626ecdd1b024007eb657c56f306ae24737e92ef80d61d365a38bd681";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -30003,13 +30003,15 @@ render = function(){
 const AIDE_CLE="pl_aide_v1", AIDE_IMG="img/qg-tactizo-maestro-doigt-leve.png";
 const AIDE={ e:null, doigt:null, cible:null, vueCle:null, simu:false, simuEtat:null };
 function aideOk(){ return !!(AUTH && AUTH.id===ADMIN_ID); }
+function rushReelOk(){ return !!(AUTH && AUTH.id===ADMIN_ID); }   // ⟦RUSH-REEL-DIRECT⟧ 20/12 : option « rushreel » annoncée au paquet Rush (compte admin, test)
 function aideLire(){ if(AIDE.simu) return AIDE.simuEtat; try{ const o=JSON.parse(localStorage.getItem(AIDE_CLE)||"null");
-  if(o && typeof o==="object") return { on:o.on!==false, bienvenue:o.bienvenue===true, fermes:(o.fermes && typeof o.fermes==="object") ? o.fermes : {} }; }catch(e){}
+  if(o && typeof o==="object") return { on:o.on!==false, bienvenue:o.bienvenue===true, fermes:(o.fermes && typeof o.fermes==="object") ? o.fermes : {},
+    choix:(o.choix==="rush" || o.choix==="ligue") ? o.choix : null, lance:o.lance===true }; }catch(e){}
   return { on:true, bienvenue:false, fermes:{} }; }   // jamais vu = nouveau joueur : aide active d'office
 function aideEcrire(o){ if(AIDE.simu){ AIDE.simuEtat=o; return; } try{ const k=Object.keys(o.fermes||{}); if(k.length>40) k.slice(0,k.length-40).forEach(x=>delete o.fermes[x]);
   localStorage.setItem(AIDE_CLE, JSON.stringify(o)); }catch(e){} }
 (function(){ try{ const q=new URLSearchParams(location.search), a=q.get("aide"); if(a!=="nouveau" && a!=="on" && a!=="off" && a!=="simulation") return;
-  if(a==="simulation"){ AIDE.simu=true; AIDE.simuEtat={ on:true, bienvenue:false, fermes:{} }; }
+  if(a==="simulation"){ AIDE.simu=true; AIDE.simuEtat={ on:true, bienvenue:false, fermes:{}, choix:null, lance:false }; }
   else if(a==="nouveau") localStorage.removeItem(AIDE_CLE); else { const o=aideLire(); o.on=(a==="on"); o.fermes={}; aideEcrire(o); }
   const u=new URL(location.href); u.searchParams.delete("aide"); history.replaceState(history.state, "", u.pathname+(u.search||"")+(u.hash||"")); }catch(e){} })();
 function aideQuand(ts){ if(!ts) return ""; const d=new Date(ts), now=new Date(), loc=lang==="en"?'en-GB':'fr-FR', hm=d.toLocaleTimeString(loc,{hour:'2-digit',minute:'2-digit'});
@@ -30017,9 +30019,19 @@ function aideQuand(ts){ if(!ts) return ""; const d=new Date(ts), now=new Date(),
   if(new Date(now.getTime()+86400000).toDateString()===d.toDateString()) return t("demain {a}",{a:hm});
   return d.toLocaleDateString(loc,{day:'2-digit',month:'2-digit'})+" "+hm; }
 function aideJour(ts){ return ts ? new Date(ts).toLocaleDateString(lang==="en"?'en-GB':'fr-FR',{day:'2-digit',month:'2-digit'}) : ""; }
+/* Accueil vide (ni ligue ni Rush commencé) — 20/12 soir (Hervé : « poser la question de savoir si le joueur veut voir le tuto ou
+   directement démarrer avec le support du maestro ») : 1) Rush ou Ligue ? 2) tuto ou « Me lancer » ? 3) choix RETENU : au retour
+   sur l'Accueil (après le tuto, ou « Passer »), plus de question, l'action du mode choisi (+ « Revoir le tuto », « Changer »). */
+function aideEtapeVide(){
+  const st=aideLire(), c=st.choix;
+  if(c!=="rush" && c!=="ligue") return { cle:"vide", choix:"mode", cible:null, txt:t("Par quoi tu commences ? Tout se joue avec de l'argent fictif, jamais du vrai.") };
+  if(!st.lance) return { cle:"vide-q:"+c, choix:"question", cible:null, txt:(c==="rush"?"⚡ ":"🏆 ")+t("Tu veux d'abord voir comment ça marche (1 min) ou te lancer tout de suite ? Je t'accompagne.") };
+  return c==="rush" ? { cle:"vide-r", choix:"rush", cible:null, txt:"⚡ "+t("Prêt pour ton premier duel ? Choisis un vrai match, mise, et affronte un autre joueur.") }
+    : { cle:"vide-l", choix:"ligue", cible:null, txt:"🏆 "+t("Crée ta ligue et invite tes potes, ou entre le code qu'un pote t'a donné.") };
+}
 // L'étape du moment : { cle, txt (HTML), cible (sélecteur dans #nvAccueil) | null, choix } ; null = données pas encore chargées.
 function aideEtape(){
-  if(AIDE.simu) return { cle:"vide", choix:true, cible:null, txt:t("Par quoi tu commences ? Tout se joue avec de l'argent fictif, jamais du vrai.") };
+  if(AIDE.simu) return aideEtapeVide();
   if(!homeTodoLoaded) return null;
   const rushOk=nvRushOk(); if(rushOk && !(NV.rush && NV.rush.resume && NV.rush.resume.reel)) return null;
   const r=rushOk ? nvRushMode("reel") : null;
@@ -30027,8 +30039,7 @@ function aideEtape(){
   const todo=(homeTodo||[]).filter(x=>x && x.lg && x.kind!=="declencher");
   const plusieurs=ligues.length>1, nomL=x=>plusieurs ? `<b>${esc(x.lg.name)}</b> · ` : "";
   const ligneL=x=>`#v2AFaire [data-nv-kind="${x.kind}"][data-nv-ligue="${x.lg.id}"]`;
-  if(!ligues.length && !(r && r.commence)) return { cle:"vide", choix:true, cible:null,
-    txt:t("Par quoi tu commences ? Tout se joue avec de l'argent fictif, jamais du vrai.") };
+  if(!ligues.length && !(r && r.commence)) return aideEtapeVide();
   // 1. résultat à découvrir
   const res=todo.find(x=>x.kind==="resultats" || x.kind==="coulisses" || x.kind==="prepdeclencher" || x.kind==="treve" || x.kind==="trevedeclencher");
   if(res){
@@ -30075,18 +30086,32 @@ function aideEtape(){
   // 5. potes à inviter
   const lob=ligues.find(m=>m.lg.status==="lobby");
   if(lob) return { cle:"lobby:"+lob.lg.id, cible:"#v2Ligue-"+lob.lg.id, txt:"👆 "+(plusieurs?`<b>${esc(lob.lg.name)}</b> · `:"")+t("Ta ligue attend tes potes ! Partage ton code pour qu'ils te rejoignent.") };
-  // 6. rien à faire : une phrase d'attente, sans doigt
+  // 6. rien à faire — 20/12 soir (Hervé : « ça me dit juste que mes enchères sont placées … est ce qu'il faudrait dire que je suis à
+  //    jour sur rush ») : UNE LIGNE PAR MODE (chaque ligue en cours, puis Rush), sans doigt ; rien à dire → « Tout est à jour ».
+  const L=[], lib=m=>`<b>${plusieurs ? esc(m.lg.name) : t("Ligue")}</b> : `;
   const tplM=t("modifiable jusqu'à {a}").split("{a}")[0], tplA=t("attente de ton adversaire");
-  for(const m of ligues){ if(m.lg.status!=="running") continue;
-    const a=nvAttente(m), tx=String(a.txt||""), pre=plusieurs?`<b>${esc(m.lg.name)}</b> · `:"";
-    if(tplM && tx.indexOf(tplM)===0) return { cle:"joue:"+m.lg.id, cible:null, txt:"✅ "+pre+t("C'est joué ! Tu peux encore modifier jusqu'à {h}. Suis tes matchs en direct juste en dessous.",{h:tx.slice(tplM.length)}) };
-    if(tx.indexOf(tplA)===0) return { cle:"adv:"+m.lg.id, cible:null, txt:"⏳ "+pre+t("Tu as joué, ton adversaire pas encore. Rien à faire pour l'instant.") };
-    const D=NV_DUELS[m.lg.id]; if(D && D.parie) return { cle:"joue2:"+m.lg.id, cible:null, txt:"✅ "+pre+t("C'est joué ! Suis tes matchs en direct juste en dessous.") };
+  for(const m of ligues){
+    if(L.length>=3) break;
+    const s0=m.lg.status;
+    if(s0==="running"){
+      const a=nvAttente(m), tx=String(a.txt||""), D=NV_DUELS[m.lg.id];
+      if(tplM && tx.indexOf(tplM)===0) L.push("✅ "+lib(m)+t("c'est joué, modifiable jusqu'à {h}.",{h:tx.slice(tplM.length)}));
+      else if(tx.indexOf(tplA)===0) L.push("⏳ "+lib(m)+t("tu as joué, ton adversaire pas encore."));
+      else if((D && D.parie) || todo.length===0 && (homeTodo||[]).some(x=>x && x.lg && x.lg.id===m.lg.id && x.kind==="declencher")) L.push("✅ "+lib(m)+t("c'est joué, résultats après les matchs."));
+      else L.push("⏳ "+lib(m)+t("prochaine journée bientôt."));
+    } else if(s0==="truce"){ const st=m.lg.prep_summary && m.lg.prep_summary.treve_st, d=aideJour(st && st.deadline ? new Date(st.deadline).getTime() : 0);
+      L.push("✅ "+lib(m)+(d ? t("tes enchères sont placées, résultat le {d}.",{d}) : t("tes enchères sont placées.")));
+    } else if(s0==="prep") L.push("✅ "+lib(m)+t("préparation faite, on attend les autres."));
+    else if(s0==="starting" || s0==="resolving") L.push("⏳ "+lib(m)+t("ça démarre bientôt."));
   }
-  const tr=ligues.find(m=>m.lg.status==="truce");
-  if(tr){ const st=tr.lg.prep_summary && tr.lg.prep_summary.treve_st, d=aideJour(st && st.deadline ? new Date(st.deadline).getTime() : 0);
-    return { cle:"trevefaite:"+tr.lg.id, cible:null, txt:"✅ "+(plusieurs?`<b>${esc(tr.lg.name)}</b> · `:"")+(d ? t("Tes enchères sont placées. Résultat à la fin de la trêve, le {d}.",{d}) : t("Tes enchères sont placées. Résultat à la fin de la trêve.")) }; }
-  if(r && (r.engage || (r.lives && r.lives.length))) return { cle:"rlance", cible:null, txt:"⏳ "+t("Ton duel est lancé. Résultat après le match.") };
+  if(r && r.commence){
+    const ouvR=ouv.length || ((r.lives||[]).length+(r.avants||[]).length) || (r.engage ? 1 : 0);
+    if(ouvR>0){ const lim=ER && ER.peut_parier===false;
+      L.push("⏳ <b>Rush</b> : "+(ouvR>1 ? t("tes {n} duels sont lancés, résultats après les matchs.",{n:ouvR}) : t("ton duel est lancé, résultat après le match."))
+        +(lim ? " "+(ouvR>1 ? t("Tu pourras en rejouer dès qu'un duel sera terminé.") : t("Tu pourras en rejouer dès qu'il sera terminé.")) : "")); }
+    else if(r.bloque==="jour") L.push("⏳ <b>Rush</b> : "+t("prochain duel demain."));
+  }
+  if(L.length) return { cle:"attente:"+L.join("|").length+":"+L.length, cible:null, txt:L.join("<br>") };
   return { cle:"calme", cible:null, txt:"😌 "+t("Tout est à jour ! Reviens après les matchs.") };
 }
 (function(){ const st=document.createElement("style"); st.id="aideCss"; st.textContent=[
@@ -30110,6 +30135,10 @@ function aideEtape(){
   ".aide-choix{display:flex;flex-direction:column;gap:7px;margin-top:9px}",
   ".aide-choix button{text-align:left;padding:9px 11px;border-radius:14px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;font-weight:800;font-size:14.5px;cursor:pointer}",
   ".aide-choix button small{display:block;font-weight:500;opacity:.85;font-size:12px;margin-top:2px}",
+  ".aide-duo{display:flex;gap:7px;margin-top:9px;flex-wrap:wrap}",
+  ".aide-b1,.aide-b2{flex:1 1 auto;padding:9px 12px;border-radius:999px;font-weight:800;font-size:13.5px;cursor:pointer}",
+  ".aide-b1{border:0;background:#fbbf24;color:#1a1433}.aide-b2{border:1.5px solid rgba(251,191,36,.8);background:transparent;color:#fde68a}",
+  ".aide-lien{background:none;border:0;padding:2px 0;margin-top:2px;color:#c4b5fd;font-size:12.5px;text-decoration:underline;cursor:pointer}",
   ".aide-ok{margin-top:9px;padding:7px 16px;border-radius:999px;border:0;background:#fbbf24;color:#1a1433;font-weight:800;font-size:13.5px;cursor:pointer}",
   "@keyframes aideEntree{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}",
   ".aide-cible{animation:aideLueur 1.6s ease-in-out infinite !important;position:relative}",
@@ -30127,8 +30156,13 @@ function aideBulleHTML(e, bienvenue){
   const pseudo=esc((AUTH&&AUTH.name)||""), av=`<span class="aide-av"><img src="${AIDE_IMG}" alt=""></span>`;
   if(bienvenue) return `${av}<div class="aide-txt">👋 ${t("Salut {a}, je suis le Maestro ! Je te guide pas à pas. Touche-moi en haut quand tu veux me couper.",{a:pseudo})}
     <div><button type="button" class="aide-ok" id="aideOk" onclick="aideBienvenueVue()">${t("C'est parti !")}</button></div></div>`;
-  const choix = e.choix ? `<div class="aide-choix">${nvRushOk() ? `<button type="button" id="aideChoixRush" onclick="aideChoisir('rush')">⚡ ${t("Rush")}<small>${t("Des duels rapides contre d'autres joueurs, quand tu veux.")}</small></button>` : ""}
-    <button type="button" id="aideChoixLigue" onclick="aideChoisir('ligue')">🏆 ${t("Ligue")}<small>${t("Un championnat entre potes, un duel par journée.")}</small></button></div>` : "";
+  const chg=`<div><button type="button" class="aide-lien" id="aideChanger" onclick="aideChanger()">↩ ${t("Changer de choix")}</button></div>`;
+  const choix = e.choix==="mode" ? `<div class="aide-choix">${nvRushOk() ? `<button type="button" id="aideChoixRush" onclick="aideChoisir('rush')">⚡ ${t("Rush")}<small>${t("Des duels rapides contre d'autres joueurs, quand tu veux.")}</small></button>` : ""}
+    <button type="button" id="aideChoixLigue" onclick="aideChoisir('ligue')">🏆 ${t("Ligue")}<small>${t("Un championnat entre potes, un duel par journée.")}</small></button></div>`
+    : e.choix==="question" ? `<div class="aide-duo"><button type="button" class="aide-b2" id="aideTuto" onclick="aideTuto()">👀 ${t("Voir le tuto")}</button><button type="button" class="aide-b1" id="aideLancer" onclick="aideLancer()">🚀 ${t("Me lancer")}</button></div>${chg}`
+    : e.choix==="rush" ? `<div class="aide-duo"><button type="button" class="aide-b1" id="aidePremierDuel" onclick="aideLancer()">🚀 ${t("Jouer mon premier duel")}</button></div><div class="aide-duo"><button type="button" class="aide-lien" id="aideTuto" onclick="aideTuto()">👀 ${t("Revoir le tuto")}</button></div>${chg}`
+    : e.choix==="ligue" ? `<div class="aide-duo"><button type="button" class="aide-b1" id="aideCreer" onclick="aideCreer()">🏆 ${t("Créer ma ligue")}</button><button type="button" class="aide-b2" id="aideCode" onclick="aideCode()">🔑 ${t("J'ai un code")}</button></div><div class="aide-duo"><button type="button" class="aide-lien" id="aideTuto" onclick="aideTuto()">👀 ${t("Revoir le tuto")}</button></div>${chg}`
+    : "";
   return `${av}<div class="aide-txt">${e.txt}${choix}</div><button type="button" class="aide-x" id="aideFermer" onclick="aideFermer()" aria-label="${t("Fermer")}">×</button>`;
 }
 function aideRetirerDoigt(){ if(AIDE.doigt){ AIDE.doigt.remove(); AIDE.doigt=null; } document.querySelectorAll(".aide-cible").forEach(x=>x.classList.remove("aide-cible")); AIDE.cible=null; }
@@ -30192,10 +30226,14 @@ function aideBascule(){ const o=aideLire(); o.on=!o.on; if(o.on) o.fermes={}; ai
 function aideBienvenueVue(){ const o=aideLire(); o.bienvenue=true; aideEcrire(o); aideMaj(); }
 function aideFermer(){ const o=aideLire(); if(AIDE.e && AIDE.e.cle){ o.fermes[AIDE.e.cle]=1; aideEcrire(o); } aideMaj(); }
 function aideRouvrir(){ const o=aideLire(); if(AIDE.e && AIDE.e.cle) delete o.fermes[AIDE.e.cle]; aideEcrire(o); aideMaj(); }
-function aideChoisir(q){
-  if(q==="rush"){ const b=document.getElementById("nvPremierDuel") || document.getElementById("nvDecouvrirRush"); if(b) b.click(); else if(nvRushOk()) nvOuvrirMode("reel", false, null, true); return; }
-  if(typeof openTuto2==="function") openTuto2("ligues");
-}
+function aideChoisir(q){ if(q!=="rush" && q!=="ligue") return; const o=aideLire(); o.choix=q; o.lance=false; aideEcrire(o); aideMaj(); }
+function aideChanger(){ const o=aideLire(); o.choix=null; o.lance=false; aideEcrire(o); aideMaj(); }
+function aideTuto(){ const o=aideLire(); if(!o.choix) return; o.lance=true; aideEcrire(o); aideNettoyer(); if(typeof openTuto2==="function") openTuto2(o.choix==="rush" ? "rush" : "ligues"); }
+function aideLancer(){ const o=aideLire(); if(!o.choix) return; o.lance=true; aideEcrire(o);
+  if(o.choix==="rush"){ aideNettoyer(); if(nvRushOk()) nvOuvrirMode("reel", false, null, true); return; }
+  aideMaj(); }   // Ligue : la bulle propose « Créer ma ligue » / « J'ai un code »
+function aideCreer(){ aideNettoyer(); if(typeof openCreate==="function") openCreate(); }
+function aideCode(){ aideNettoyer(); if(typeof openJoin==="function") openJoin(); }
 // Simulation (lien ?aide=simulation, compte admin) : l'Accueil d'un nouveau joueur (ni ligue ni Rush), sans rien enregistrer ;
 // les vraies données sont remises aussitôt le rendu fait ; « Quitter » ou un rechargement y met fin.
 const aideV2AccueilOrigine = v2Accueil;
