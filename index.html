@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.90";
+const APP_VERSION = "v8.557.91";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -30006,7 +30006,7 @@ function aideOk(){ return !!(AUTH && AUTH.id===ADMIN_ID); }
 function rushReelOk(){ return !!(AUTH && AUTH.id===ADMIN_ID); }   // ⟦RUSH-REEL-DIRECT⟧ 20/12 : option « rushreel » annoncée au paquet Rush (compte admin, test)
 function aideLire(){ if(AIDE.simu) return AIDE.simuEtat; try{ const o=JSON.parse(localStorage.getItem(AIDE_CLE)||"null");
   if(o && typeof o==="object") return { on:o.on!==false, bienvenue:o.bienvenue===true, fermes:(o.fermes && typeof o.fermes==="object") ? o.fermes : {},
-    choix:(o.choix==="rush" || o.choix==="ligue") ? o.choix : null, lance:o.lance===true }; }catch(e){}
+    choix:(o.choix==="rush" || o.choix==="ligue") ? o.choix : null, lance:o.lance===true, tutoLigues:o.tutoLigues===true, tutoRush:o.tutoRush===true }; }catch(e){}
   return { on:true, bienvenue:false, fermes:{} }; }   // jamais vu = nouveau joueur : aide active d'office
 function aideEcrire(o){ if(AIDE.simu){ AIDE.simuEtat=o; return; } try{ const k=Object.keys(o.fermes||{}); if(k.length>40) k.slice(0,k.length-40).forEach(x=>delete o.fermes[x]);
   localStorage.setItem(AIDE_CLE, JSON.stringify(o)); }catch(e){} }
@@ -30032,6 +30032,24 @@ function aideEtapeVide(){
       +(rush ? "<br>⚡ "+t("<b>Rush</b>, au-dessus : des duels rapides contre d'autres joueurs, quand tu veux.") : "")
       +"<br>🏆 "+t(rush ? "<b>Ligue</b>, en dessous : un championnat entre potes, un duel par journée." : "<b>Ligue</b> : un championnat entre potes, un duel par journée.") };
 }
+/* Page Ligues (QG) d'un joueur SANS aucune ligue — 20/12 (Hervé : « tu lui demandes s'il veut voir le tuto ou démarrer, avec là aussi
+   le doigt qui montre où se trouve le tuto ou comment démarrer ou rejoindre une ligue ») : la bulle prend la place de l'encadré
+   « Aucune ligue en cours » (e.sur), doigts sur 🎓 Tutoriel + Créer + Rejoindre ; tuto vu (pl_aide_v1.tutoLigues) : Créer + Rejoindre. */
+function aideEtapeLigues(){
+  if(typeof homeTodoLoaded!=="undefined" && !homeTodoLoaded && !AIDE.simu) return null;
+  if(!AIDE.simu && myLeagues && myLeagues.length) return null;
+  if(!document.getElementById("aideLgVide")) return null;
+  const st=aideLire();
+  return st.tutoLigues
+    ? { cle:"lg-vide-2", sur:"#aideLgVide", cibles:["#qgCreer","#qgRejoindre"], txt:"🏆 "+t("À toi de jouer ! <b>Crée ta ligue</b> et invite tes potes, ou <b>rejoins</b> celle d'un pote avec son code.") }
+    : { cle:"lg-vide", sur:"#aideLgVide", cibles:["#nvQgTuto","#qgCreer","#qgRejoindre"], txt:t("Première fois ? Touche <b>🎓 Tutoriel</b> juste au-dessus : je t'explique tout en 1 minute. Ou lance-toi : <b>crée ta ligue</b> et invite tes potes, ou <b>rejoins</b> celle d'un pote avec son code.") };
+}
+function aideTutoVu(q){ if(!aideOk()) return; const o=aideLire(); if(q==="ligues") o.tutoLigues=true; else if(q==="rush") o.tutoRush=true; else return; aideEcrire(o); }
+// Pages où le Maestro guide : Accueil, et page Ligues hors ligue ouverte. { racine, etape }
+function aidePage(){
+  if(S.view==="accueil"){ const r=document.getElementById("nvAccueil"); return r ? { racine:r, etape:aideEtape } : null; }
+  if(S.view==="home" && !S.leagueId) return { racine:document.getElementById("app") || document.body, etape:aideEtapeLigues };
+  return null; }
 // L'étape du moment : { cle, txt (HTML), cible (sélecteur dans #nvAccueil) | null, choix } ; null = données pas encore chargées.
 function aideEtape(){
   if(AIDE.simu) return aideEtapeVide();
@@ -30172,7 +30190,7 @@ function aideDoigtsMaj(cibles){
   aideRetirerDoigt();
   AIDE.doigts=cibles.map((c,i)=>{ c.classList.add("aide-cible");
     const d=document.createElement("div"); d.className="aide-doigt"; d.id=i ? "aideDoigt"+(i+1) : "aideDoigt"; d.setAttribute("role","button"); d.setAttribute("aria-label", t("Aide"));
-    d.innerHTML='<span class="aide-onde"></span><span class="aide-main">👆</span>'; d.onclick=()=>{ if(AIDE.e && AIDE.e.entre) c.click(); else aideRouvrir(); }; document.body.appendChild(d); return { el:d, cible:c }; });
+    d.innerHTML='<span class="aide-onde"></span><span class="aide-main">👆</span>'; d.onclick=()=>{ if(AIDE.e && (AIDE.e.entre || AIDE.e.sur)) c.click(); else aideRouvrir(); }; document.body.appendChild(d); return { el:d, cible:c }; });
   AIDE.doigt=AIDE.doigts.length ? AIDE.doigts[0].el : null; AIDE.cible=AIDE.doigts.length ? AIDE.doigts[0].cible : null;
 }
 function aideEspace(el, px){   // espace ouvert sous le bloc du haut (« entre ») : marge du bloc suivant, rendue à la fermeture
@@ -30180,7 +30198,12 @@ function aideEspace(el, px){   // espace ouvert sous le bloc du haut (« entre �
   if(!el) return;
   if(!AIDE.espace){ el.dataset.aideMt=el.style.marginTop||""; AIDE.espace=el; }
   const v=Math.round(px)+"px"; if(el.style.marginTop!==v) el.style.marginTop=v; }
-function aideRetirerBulle(){ const b=document.getElementById("aideBulle"); if(b) b.remove(); aideEspace(null); }
+function aideSur(el, h){   // e.sur : l'encadré remplacé par la bulle devient invisible (place gardée, hauteur ≥ bulle)
+  if(AIDE.surEl && AIDE.surEl!==el){ const x=AIDE.surEl; x.style.visibility=x.dataset.aideVis||""; x.style.minHeight=x.dataset.aideMh||""; x.style.boxSizing=x.dataset.aideBs||""; delete x.dataset.aideVis; AIDE.surEl=null; }
+  if(!el) return;
+  if(!AIDE.surEl){ el.dataset.aideVis=el.style.visibility||""; el.dataset.aideMh=el.style.minHeight||""; el.dataset.aideBs=el.style.boxSizing||""; AIDE.surEl=el; }
+  el.style.visibility="hidden"; el.style.boxSizing="border-box"; const v=Math.round(h)+"px"; if(el.style.minHeight!==v) el.style.minHeight=v; }
+function aideRetirerBulle(){ const b=document.getElementById("aideBulle"); if(b) b.remove(); aideEspace(null); aideSur(null); }
 function aideNettoyer(){ aideRetirerDoigt(); aideRetirerBulle(); }
 function aideVisible(r){ return r.width>0 && r.height>0 && r.bottom>0 && r.top<window.innerHeight; }
 // Doigt sous le bouton visé ; bulle AU-DESSUS du bouton (pointe vers le doigt), ou dessous s'il n'y a pas la place ;
@@ -30200,13 +30223,22 @@ function aidePlacerBulle(){
   if(!bu){ aideEspace(null); return; }
   bu.classList.remove("fixe","pointe-deux");
   // bulle ENTRE deux blocs : dans l'espace ouvert sous le bloc du haut, pointes vers le haut ET vers le bas
-  const e=AIDE.e, acc=document.getElementById("nvAccueil"), hautB=(e && e.entre && acc && bu.dataset.cle===e.cle) ? acc.querySelector(e.entre) : null;
+  const e=AIDE.e, acc=AIDE.racine && AIDE.racine.isConnected ? AIDE.racine : null, hautB=(e && e.entre && acc && bu.dataset.cle===e.cle) ? acc.querySelector(e.entre) : null;
   const basB=hautB ? hautB.nextElementSibling : null;
   if(hautB && basB){ const rh=hautB.getBoundingClientRect(), bh=bu.offsetHeight, marge=26;
     bu.style.width=Math.round(rh.width)+"px"; bu.style.left=Math.round(rh.left+sx)+"px"; bu.style.top=Math.round(rh.bottom+sy+marge)+"px";
     bu.style.setProperty("--q", "28%"); bu.classList.remove("pointe-bas","pointe-haut"); bu.classList.add("pointe-deux");
     aideEspace(basB, bu.offsetHeight+marge+18); bu.style.visibility=""; return; }
-  aideEspace(null); bu.style.width="";
+  aideEspace(null);
+  // bulle À LA PLACE d'un encadré (e.sur) : posée sur lui, sous les doigts des boutons du dessus ; pointes vers le haut et le bas
+  const surB=(e && e.sur && acc && bu.dataset.cle===e.cle) ? acc.querySelector(e.sur) : null;
+  if(surB){ aideSur(surB, 0); const rs=surB.getBoundingClientRect(); let top=rs.top;
+    (AIDE.doigts||[]).forEach(o=>{ const q=o.cible.getBoundingClientRect(); if(q.bottom<=rs.top+4) top=Math.max(top, q.bottom-14+60+4); });
+    bu.style.width=Math.round(rs.width)+"px"; bu.style.left=Math.round(rs.left+sx)+"px"; bu.style.top=Math.round(top+sy)+"px";
+    const c0=(AIDE.doigts||[])[0], qx=c0 ? (c0.cible.getBoundingClientRect().left+c0.cible.getBoundingClientRect().width/2-rs.left) : rs.width*0.28;
+    bu.style.setProperty("--q", Math.round(Math.max(24, Math.min(rs.width-24, qx)))+"px"); bu.classList.remove("pointe-bas","pointe-haut"); bu.classList.add("pointe-deux");
+    aideSur(surB, (top-rs.top)+bu.offsetHeight+6); bu.style.visibility=""; return; }
+  aideSur(null); bu.style.width="";
   let ax=null, r=null;
   if(AIDE.cible){ r=AIDE.cible.getBoundingClientRect(); if(!(r.width>0 && r.height>0)){ bu.style.visibility="hidden"; return; } ax=r.right-46; }
   bu.style.visibility="";
@@ -30224,17 +30256,17 @@ function aidePlacerBulle(){
 }
 function aideBadgeMaj(st){
   let b=document.getElementById("aideMaestro");
-  if(!aideOk() || S.view!=="accueil"){ if(b) b.remove(); return; }
+  if(!aideOk() || !aidePage()){ if(b) b.remove(); return; }
   const tb=document.querySelector("#topBar .topbtns"); if(!tb) return;
   if(!b){ tb.insertAdjacentHTML("afterbegin", aideBadgeHTML()); b=document.getElementById("aideMaestro"); }
   b.classList.toggle("on", st.on); b.classList.toggle("off", !st.on);
 }
 function aideMaj(){
-  const acc=document.getElementById("nvAccueil"), st=aideLire();
+  const st=aideLire(), pg=aidePage(), acc=pg ? pg.racine : null;
   aideBadgeMaj(st);
-  if(!aideOk() || S.view!=="accueil" || !acc || !st.on){ aideNettoyer(); return; }
-  const bienvenue=!st.bienvenue, e=aideEtape(); if(!e && !bienvenue){ aideNettoyer(); return; }
-  AIDE.e=e;
+  if(!aideOk() || !pg || !acc || !st.on){ aideNettoyer(); return; }
+  const bienvenue=!st.bienvenue, e=pg.etape(); if(!e && !bienvenue){ aideNettoyer(); return; }
+  AIDE.e=e; AIDE.racine=acc;
   const cle=bienvenue ? "bienvenue" : e.cle, ferme=!bienvenue && st.fermes[e.cle]===1;
   // doigt(s) (et halo) sur le(s) bouton(s) visé(s)
   const sels=(!bienvenue && e) ? (e.cibles || (e.cible ? [e.cible] : [])) : [];
@@ -30309,6 +30341,22 @@ viewHome = function(){
   }catch(e){}
   return h;
 };
+// Page Ligues : repères des doigts (encadré « Aucune ligue », Créer, Rejoindre), tuto retenu ; en simulation, page d'un joueur sans ligue.
+const aideQgOrigine = viewHome;
+viewHome = function(){
+  const simu=AIDE.simu && aideOk(), sv=[myLeagues, homeTodo];
+  try{ if(simu){ myLeagues=[]; homeTodo=[]; }
+    let h=aideQgOrigine.apply(this, arguments);
+    if(!aideOk()) return h;
+    const vide=`<div class="empty-box"><div class="ic">🏆</div><p>${t("Aucune ligue en cours. Crée-en une, ou rejoins celle d'un ami avec son code.")}</p></div>`;
+    h=h.replace(vide, vide.replace('class="empty-box"', 'class="empty-box" id="aideLgVide"'))
+       .replace('onclick="openCreate()">', 'id="qgCreer" onclick="openCreate()">').replace('onclick="openJoin()">', 'id="qgRejoindre" onclick="openJoin()">')
+       .replace(`onclick="event.stopPropagation();openTuto2('ligues')"`, `onclick="event.stopPropagation();aideTutoVu('ligues');openTuto2('ligues')"`);
+    if(simu) h=`<div class="aide-simu" id="aideSimu"><span>🧪 ${t("Simulation : nouveau joueur")}</span><button type="button" onclick="aideQuitterSimu()">${t("Quitter")}</button></div>`+h;
+    return h;
+  } finally { if(simu){ myLeagues=sv[0]; homeTodo=sv[1]; } }
+};
+
 
 /* ── 4. STATS SANS L'OPTION : APERÇU ─────────────────────────────────────────────────────────────────────────────────── */
 const nvStatsOrigine = openStats;
