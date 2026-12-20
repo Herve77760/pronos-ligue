@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.88";
+const APP_VERSION = "v8.557.89";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -30019,15 +30019,17 @@ function aideQuand(ts){ if(!ts) return ""; const d=new Date(ts), now=new Date(),
   if(new Date(now.getTime()+86400000).toDateString()===d.toDateString()) return t("demain {a}",{a:hm});
   return d.toLocaleDateString(loc,{day:'2-digit',month:'2-digit'})+" "+hm; }
 function aideJour(ts){ return ts ? new Date(ts).toLocaleDateString(lang==="en"?'en-GB':'fr-FR',{day:'2-digit',month:'2-digit'}) : ""; }
-/* Accueil vide (ni ligue ni Rush commencé) — 20/12 soir (Hervé : « poser la question de savoir si le joueur veut voir le tuto ou
-   directement démarrer avec le support du maestro ») : 1) Rush ou Ligue ? 2) tuto ou « Me lancer » ? 3) choix RETENU : au retour
-   sur l'Accueil (après le tuto, ou « Passer »), plus de question, l'action du mode choisi (+ « Revoir le tuto », « Changer »). */
+/* Accueil vide (ni ligue ni Rush commencé) — 20/12 soir (Hervé : « avoir le message entre les deux blocs rush et ligue avec le doigt
+   qui montre où cliquer. Le but est que le joueur puisse apprendre et savoir où cliquer ») : la bulle se pose DANS la page, entre le
+   bloc Rush et le bloc Ligues, un doigt sur CHAQUE bouton (seule exception à « un seul doigt » : c'est un choix) ; ces boutons mènent
+   à la page Rush / Ligues (aideVers), où le Maestro proposera tuto ou démarrage (étapes suivantes). Plus de boutons dans la bulle. */
 function aideEtapeVide(){
-  const st=aideLire(), c=st.choix;
-  if(c!=="rush" && c!=="ligue") return { cle:"vide", choix:"mode", cible:null, txt:t("Par quoi tu commences ? Tout se joue avec de l'argent fictif, jamais du vrai.") };
-  if(!st.lance) return { cle:"vide-q:"+c, choix:"question", cible:null, txt:(c==="rush"?"⚡ ":"🏆 ")+t("Tu veux d'abord voir comment ça marche (1 min) ou te lancer tout de suite ? Je t'accompagne.") };
-  return c==="rush" ? { cle:"vide-r", choix:"rush", cible:null, txt:"⚡ "+t("Prêt pour ton premier duel ? Choisis un vrai match, mise, et affronte un autre joueur.") }
-    : { cle:"vide-l", choix:"ligue", cible:null, txt:"🏆 "+t("Crée ta ligue et invite tes potes, ou entre le code qu'un pote t'a donné.") };
+  const rush=nvRushOk() && (document.getElementById("nvDecouvrirRush") || document.getElementById("nvPremierDuel"));
+  const cR=document.getElementById("nvPremierDuel") ? "#nvPremierDuel" : "#nvDecouvrirRush";
+  return { cle:"vide", enLigne: rush ? "#nvInvitRush" : null, cibles: rush ? [cR, "#nvDecouvrirLigues"] : ["#nvDecouvrirLigues"],
+    txt:t("Par quoi tu commences ? Tout se joue avec de l'argent fictif, jamais du vrai.")
+      +(rush ? "<br>⚡ "+t("<b>Rush</b>, au-dessus : des duels rapides contre d'autres joueurs, quand tu veux.") : "")
+      +"<br>🏆 "+t(rush ? "<b>Ligue</b>, en dessous : un championnat entre potes, un duel par journée." : "<b>Ligue</b> : un championnat entre potes, un duel par journée.") };
 }
 // L'étape du moment : { cle, txt (HTML), cible (sélecteur dans #nvAccueil) | null, choix } ; null = données pas encore chargées.
 function aideEtape(){
@@ -30127,6 +30129,8 @@ function aideEtape(){
   "  background:linear-gradient(150deg,#3a2c7a 0%,#221a4a 100%);border:1.5px solid rgba(251,191,36,.85);box-shadow:0 10px 28px rgba(0,0,0,.55),0 0 0 4px rgba(251,191,36,.08);animation:aideEntree .3s ease-out}",
   ".aide-bulle::after{content:'';position:absolute;left:calc(var(--q,50%) - 8px);width:16px;height:16px;border-radius:0 0 4px 0;background:#241b4d;border-right:1.5px solid rgba(251,191,36,.85);border-bottom:1.5px solid rgba(251,191,36,.85);transform:rotate(45deg)}",
   ".aide-bulle.pointe-bas::after{bottom:-9px}",
+  ".aide-bulle.en-ligne{position:relative;left:auto;top:auto;width:auto;margin:12px 0;padding:12px 14px 13px 12px;z-index:1}",
+  ".aide-bulle.en-ligne::after{display:none}",
   ".aide-bulle.pointe-haut::after{top:-9px;transform:rotate(225deg);background:#38297a}",
   ".aide-av{flex:none;width:34px;height:34px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 30%,#5b47a8,#1a1433 75%);border:1.5px solid #fbbf24}",
   ".aide-av img{width:58px;max-width:none;display:block;margin:-1px 0 0 -8px}",
@@ -30156,31 +30160,37 @@ function aideBulleHTML(e, bienvenue){
   const pseudo=esc((AUTH&&AUTH.name)||""), av=`<span class="aide-av"><img src="${AIDE_IMG}" alt=""></span>`;
   if(bienvenue) return `${av}<div class="aide-txt">👋 ${t("Salut {a}, je suis le Maestro ! Je te guide pas à pas. Touche-moi en haut quand tu veux me couper.",{a:pseudo})}
     <div><button type="button" class="aide-ok" id="aideOk" onclick="aideBienvenueVue()">${t("C'est parti !")}</button></div></div>`;
-  const chg=`<div><button type="button" class="aide-lien" id="aideChanger" onclick="aideChanger()">↩ ${t("Changer de choix")}</button></div>`;
-  const choix = e.choix==="mode" ? `<div class="aide-choix">${nvRushOk() ? `<button type="button" id="aideChoixRush" onclick="aideChoisir('rush')">⚡ ${t("Rush")}<small>${t("Des duels rapides contre d'autres joueurs, quand tu veux.")}</small></button>` : ""}
-    <button type="button" id="aideChoixLigue" onclick="aideChoisir('ligue')">🏆 ${t("Ligue")}<small>${t("Un championnat entre potes, un duel par journée.")}</small></button></div>`
-    : e.choix==="question" ? `<div class="aide-duo"><button type="button" class="aide-b2" id="aideTuto" onclick="aideTuto()">👀 ${t("Voir le tuto")}</button><button type="button" class="aide-b1" id="aideLancer" onclick="aideLancer()">🚀 ${t("Me lancer")}</button></div>${chg}`
-    : e.choix==="rush" ? `<div class="aide-duo"><button type="button" class="aide-b1" id="aidePremierDuel" onclick="aideLancer()">🚀 ${t("Jouer mon premier duel")}</button></div><div class="aide-duo"><button type="button" class="aide-lien" id="aideTuto" onclick="aideTuto()">👀 ${t("Revoir le tuto")}</button></div>${chg}`
-    : e.choix==="ligue" ? `<div class="aide-duo"><button type="button" class="aide-b1" id="aideCreer" onclick="aideCreer()">🏆 ${t("Créer ma ligue")}</button><button type="button" class="aide-b2" id="aideCode" onclick="aideCode()">🔑 ${t("J'ai un code")}</button></div><div class="aide-duo"><button type="button" class="aide-lien" id="aideTuto" onclick="aideTuto()">👀 ${t("Revoir le tuto")}</button></div>${chg}`
-    : "";
-  return `${av}<div class="aide-txt">${e.txt}${choix}</div><button type="button" class="aide-x" id="aideFermer" onclick="aideFermer()" aria-label="${t("Fermer")}">×</button>`;
+  return `${av}<div class="aide-txt">${e.txt}</div>`+(e.enLigne ? "" : `<button type="button" class="aide-x" id="aideFermer" onclick="aideFermer()" aria-label="${t("Fermer")}">×</button>`);
 }
-function aideRetirerDoigt(){ if(AIDE.doigt){ AIDE.doigt.remove(); AIDE.doigt=null; } document.querySelectorAll(".aide-cible").forEach(x=>x.classList.remove("aide-cible")); AIDE.cible=null; }
+function aideRetirerDoigt(){ (AIDE.doigts||[]).forEach(o=>o.el.remove()); AIDE.doigts=[]; AIDE.doigt=null; AIDE.cible=null;
+  document.querySelectorAll(".aide-cible").forEach(x=>x.classList.remove("aide-cible")); }
+function aideDoigtsMaj(cibles){
+  const old=AIDE.doigts||[];
+  if(old.length===cibles.length && old.every((o,i)=>o.cible===cibles[i] && o.el.isConnected)) return;
+  aideRetirerDoigt();
+  AIDE.doigts=cibles.map((c,i)=>{ c.classList.add("aide-cible");
+    const d=document.createElement("div"); d.className="aide-doigt"; d.id=i ? "aideDoigt"+(i+1) : "aideDoigt"; d.setAttribute("role","button"); d.setAttribute("aria-label", t("Aide"));
+    d.innerHTML='<span class="aide-onde"></span><span class="aide-main">👆</span>'; d.onclick=()=>{ if(AIDE.e && AIDE.e.enLigne) c.click(); else aideRouvrir(); }; document.body.appendChild(d); return { el:d, cible:c }; });
+  AIDE.doigt=AIDE.doigts.length ? AIDE.doigts[0].el : null; AIDE.cible=AIDE.doigts.length ? AIDE.doigts[0].cible : null;
+}
 function aideRetirerBulle(){ const b=document.getElementById("aideBulle"); if(b) b.remove(); }
 function aideNettoyer(){ aideRetirerDoigt(); aideRetirerBulle(); }
 function aideVisible(r){ return r.width>0 && r.height>0 && r.bottom>0 && r.top<window.innerHeight; }
 // Doigt sous le bouton visé ; bulle AU-DESSUS du bouton (pointe vers le doigt), ou dessous s'il n'y a pas la place ;
 // sans bouton à toucher : bulle sous le Maestro de la barre du haut (pointe vers lui).
 function aidePlacer(){
-  const d=AIDE.doigt, c=AIDE.cible, bu=document.getElementById("aideBulle"), vw=window.innerWidth;
+  const bu=document.getElementById("aideBulle"), vw=window.innerWidth;
   const tb=document.getElementById("topBar"), haut=tb ? Math.max(0, tb.getBoundingClientRect().bottom) : 0;
-  if(c && !c.isConnected){ aideRetirerDoigt(); }
+  if((AIDE.doigts||[]).some(o=>!o.cible.isConnected)) aideRetirerDoigt();
+  (AIDE.doigts||[]).forEach(o=>{ const q=o.cible.getBoundingClientRect();
+    if(!aideVisible(q)){ o.el.style.display="none"; return; }
+    o.el.style.display=""; o.el.style.left=Math.round(q.right-70)+"px"; o.el.style.top=Math.round(q.bottom-14)+"px"; });
+  if(!bu) return;
+  if(bu.classList.contains("en-ligne")){ bu.style.visibility=""; return; }   // bulle posée dans la page : rien à placer
   let ax=null, r=null;
   if(AIDE.cible){ r=AIDE.cible.getBoundingClientRect();
-    if(!aideVisible(r)){ if(d) d.style.display="none"; if(bu) bu.style.visibility="hidden"; return; }
-    if(d){ d.style.display=""; d.style.left=Math.round(r.right-70)+"px"; d.style.top=Math.round(r.bottom-14)+"px"; }
+    if(!aideVisible(r)){ bu.style.visibility="hidden"; return; }
     ax=r.right-46; }
-  if(!bu) return;
   bu.style.visibility="";
   const bw=bu.offsetWidth, bh=bu.offsetHeight;
   let top, bas;
@@ -30206,19 +30216,22 @@ function aideMaj(){
   const bienvenue=!st.bienvenue, e=aideEtape(); if(!e && !bienvenue){ aideNettoyer(); return; }
   AIDE.e=e;
   const cle=bienvenue ? "bienvenue" : e.cle, ferme=!bienvenue && st.fermes[e.cle]===1;
-  // doigt (et halo) sur le bouton visé
-  const cible=(!bienvenue && e && e.cible) ? acc.querySelector(e.cible) : null;
-  if(!cible) aideRetirerDoigt();
-  else { if(AIDE.cible!==cible){ aideRetirerDoigt(); AIDE.cible=cible; cible.classList.add("aide-cible"); }
-    if(!AIDE.doigt){ const d=document.createElement("div"); d.className="aide-doigt"; d.id="aideDoigt"; d.setAttribute("role","button"); d.setAttribute("aria-label", t("Aide"));
-      d.innerHTML='<span class="aide-onde"></span><span class="aide-main">👆</span>'; d.onclick=aideRouvrir; document.body.appendChild(d); AIDE.doigt=d; } }
+  // doigt(s) (et halo) sur le(s) bouton(s) visé(s)
+  const sels=(!bienvenue && e) ? (e.cibles || (e.cible ? [e.cible] : [])) : [];
+  const cibles=sels.map(x=>acc.querySelector(x)).filter(Boolean);
+  aideDoigtsMaj(cibles);
+  const cible=cibles[0] || null;
   // nouvelle étape : amener le bouton à l'écran
   if(cle!==AIDE.vueCle){ AIDE.vueCle=cle; if(cible){ const r=cible.getBoundingClientRect(); if(!(r.top>140 && r.bottom<window.innerHeight-90)) try{ cible.scrollIntoView({block:"center"}); }catch(x){} } }
-  // bulle (refaite seulement si son contenu change)
+  // bulle (refaite seulement si son contenu change) : flottante, ou posée dans la page (e.enLigne : juste après cet élément)
   if(ferme) aideRetirerBulle();
   else { const html=aideBulleHTML(e||{}, bienvenue), h=String(html.length)+":"+html.slice(-80); let bu=document.getElementById("aideBulle");
-    if(!bu){ bu=document.createElement("div"); bu.id="aideBulle"; bu.className="aide-bulle"; bu.style.visibility="hidden"; document.body.appendChild(bu); }
-    if(bu.dataset.cle!==cle || bu.dataset.h!==h){ bu.dataset.cle=cle; bu.dataset.h=h; bu.innerHTML=html; } }
+    if(!bu){ bu=document.createElement("div"); bu.id="aideBulle"; bu.className="aide-bulle"; bu.style.visibility="hidden"; }
+    if(bu.dataset.cle!==cle || bu.dataset.h!==h){ bu.dataset.cle=cle; bu.dataset.h=h; bu.innerHTML=html; }
+    const ref=(!bienvenue && e && e.enLigne) ? acc.querySelector(e.enLigne) : null;
+    bu.classList.toggle("en-ligne", !!ref);
+    if(ref){ if(ref.nextElementSibling!==bu) ref.insertAdjacentElement("afterend", bu); bu.style.left=""; bu.style.top=""; }
+    else if(bu.parentNode!==document.body) document.body.appendChild(bu); }
   aidePlacer();
 }
 function aideBascule(){ const o=aideLire(); o.on=!o.on; if(o.on) o.fermes={}; aideEcrire(o); AIDE.vueCle=null; aideMaj();
@@ -30226,14 +30239,15 @@ function aideBascule(){ const o=aideLire(); o.on=!o.on; if(o.on) o.fermes={}; ai
 function aideBienvenueVue(){ const o=aideLire(); o.bienvenue=true; aideEcrire(o); aideMaj(); }
 function aideFermer(){ const o=aideLire(); if(AIDE.e && AIDE.e.cle){ o.fermes[AIDE.e.cle]=1; aideEcrire(o); } aideMaj(); }
 function aideRouvrir(){ const o=aideLire(); if(AIDE.e && AIDE.e.cle) delete o.fermes[AIDE.e.cle]; aideEcrire(o); aideMaj(); }
-function aideChoisir(q){ if(q!=="rush" && q!=="ligue") return; const o=aideLire(); o.choix=q; o.lance=false; aideEcrire(o); aideMaj(); }
-function aideChanger(){ const o=aideLire(); o.choix=null; o.lance=false; aideEcrire(o); aideMaj(); }
-function aideTuto(){ const o=aideLire(); if(!o.choix) return; o.lance=true; aideEcrire(o); aideNettoyer(); if(typeof openTuto2==="function") openTuto2(o.choix==="rush" ? "rush" : "ligues"); }
-function aideLancer(){ const o=aideLire(); if(!o.choix) return; o.lance=true; aideEcrire(o);
-  if(o.choix==="rush"){ aideNettoyer(); if(nvRushOk()) nvOuvrirMode("reel", false, null, true); return; }
-  aideMaj(); }   // Ligue : la bulle propose « Créer ma ligue » / « J'ai un code »
-function aideCreer(){ aideNettoyer(); if(typeof openCreate==="function") openCreate(); }
-function aideCode(){ aideNettoyer(); if(typeof openJoin==="function") openJoin(); }
+// Les boutons « Découvrir Rush » / « Découvrir les Ligues » de l'Accueil vide, aide active : la page Rush / Ligues (plus le tuto
+// direct) — le choix est retenu (pl_aide_v1.choix) pour la suite du guidage sur cette page.
+function aideGuide(){ return aideOk() && aideLire().on===true; }
+function aideVers(q){ if(q!=="rush" && q!=="ligue") return; const o=aideLire(); o.choix=q; o.lance=false; aideEcrire(o); aideNettoyer();
+  if(q==="rush"){ if(typeof openRush==="function") openRush(); } else if(typeof goAccueil==="function") goAccueil(); }
+const aideInvitLiguesOrigine = nvInvitLigues;
+nvInvitLigues = function(){ const h=aideInvitLiguesOrigine.apply(this, arguments); return aideGuide() ? h.replace(`onclick="openTuto2('ligues')"`, `onclick="aideVers('ligue')"`) : h; };
+const aideInvitRushOrigine = nvInvitRush;
+nvInvitRush = function(){ const h=aideInvitRushOrigine.apply(this, arguments); return aideGuide() ? h.replace(`onclick="openTuto2('rush')"`, `onclick="aideVers('rush')"`) : h; };
 // Simulation (lien ?aide=simulation, compte admin) : l'Accueil d'un nouveau joueur (ni ligue ni Rush), sans rien enregistrer ;
 // les vraies données sont remises aussitôt le rendu fait ; « Quitter » ou un rechargement y met fin.
 const aideV2AccueilOrigine = v2Accueil;
