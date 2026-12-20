@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.100";
+const APP_VERSION = "v8.557.101";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -12433,7 +12433,7 @@ async function logout(){ if(!await confirmTxt("👋",t("Se déconnecter"),t("Se 
   // Détache l'identité RevenueCat du compte qui se déconnecte — sinon un autre joueur se
   // connectant ensuite sur le même appareil hériterait de son identité d'achat.
   try{ const P=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Purchases; if(P) await P.logOut(); }catch(e){}
-  try{ await db.auth.signOut(); }catch(e){} AUTH=null; myLeagues=[];
+  try{ await db.auth.signOut(); }catch(e){} AUTH=null; myLeagues=[]; nvViderCaches();   // ⟦CACHE-COMPTE⟧
   S={view:"auth",leagueId:null,myId:null,code:null,recap:false,dispDay:0,nav:[]}; L=null; render(); }
 
 /* ============ MES LIGUES ============ */
@@ -14244,7 +14244,9 @@ const RSV_RPC = Object.freeze({
   rush_annuler: { p_rencontre:rsvUuid },
   rush_changer_rencontre: Object.assign({ p_de:rsvUuid, p_vers:rsvUuid }, RSV_PARI),
   rush_convertir_combine: { p_de:rsvUuid, p_jambes:v=>Array.isArray(v) && v.length>=2 && v.length<=3 && v.every(j=>j && typeof j==="object" && !Array.isArray(j) && Object.keys(j).length===2 && rsvUuid(j.rencontre) && rsvSel(j.sel)), p_mise:rsvMise, p_bonus:v=>v===null || ["assurance","double","tout","parachute","invest"].includes(v) },   // ⟦COMBINE-BONUS⟧ 19/12   // ⟦COMBINE-CONVERTIR⟧ 19/12
-  rush_modifier_combine: { p_engagement:rsvUuid, p_vers:v=>v===null || rsvUuid(v), p_sel:rsvSel },   // ⟦COMBINE-MODIFIER⟧ 19/12 : un match pas commencé d'un combiné
+  rush_modifier_combine: { p_engagement:rsvUuid, p_vers:v=>v===null || rsvUuid(v), p_sel:rsvSel },
+  rush_miser_combine: { p_combine:rsvUuid, p_mise:rsvMise },   // ⟦COMBINE-MISE⟧ 20/12 : nouvelle mise d'un combiné pas commencé
+  rush_annuler_combine: { p_combine:rsvUuid },                 // ⟦COMBINE-ANNULER⟧ 20/12 : annuler un combiné pas commencé   // ⟦COMBINE-MODIFIER⟧ 19/12 : un match pas commencé d'un combiné
   rush_statut_rencontres: {},
   rush_etat_joueur: { p_mode:rsvMode },
   rush_etat_focus: { p_mode:rsvMode, p_engagement:rsvUuid },   // 27/10 : plusieurs matchs en même temps (rush/sql/multi-paris/CORRECTIF-rush-multi-paris-2026-10-27.sql)
@@ -29136,7 +29138,7 @@ async function nvRushCharger(force){
   if(!nvRushOk()) return;
   if(NV.rush.enCours){ if(force) NV.rush.relire=true; return; }   // 29/10 : relecture demandée pendant une autre → refaite après
   if(!force && NV.rush.lu && Date.now()-NV.rush.lu < 60000) return;
-  NV.rush.enCours=true;
+  NV.rush.enCours=true; const gen=nvGen, R0=NV.rush;   // ⟦CACHE-COMPTE⟧ : lecture du compte d'avant ignorée
   const rpc=async (fn,a)=>{ try{ const r=await db.rpc(fn,a); return (r && !r.error && r.data && typeof r.data==="object") ? r.data : null; }catch(e){ return null; } };
   try{
     const [rr, rf]=await Promise.all([rpc("rush_resume_carriere",{p_mode:"reel"}), rpc("rush_resume_carriere",{p_mode:"fictif"})]);
@@ -29144,16 +29146,18 @@ async function nvRushCharger(force){
     const enCours=r=>ok(r) && ((+(r.saison&&r.saison.duels)||0)>0 || !!r.engagement || !!r.a_decouvrir);
     const er = ok(rr) ? await rpc("rush_etat_joueur",{p_mode:"reel"}) : null;
     const ef = enCours(rf) ? await rpc("rush_etat_joueur",{p_mode:"fictif"}) : null;
+    if(gen!==nvGen){ R0.enCours=false; return; }
     NV.rush.resume={ reel:rr, fictif:rf };
     NV.rush.etat={ reel:(er && er.ok===true)?er:null, fictif:(ef && ef.ok===true)?ef:null };
     NV.rush.erreur=!(rr && rf);
-  }finally{ NV.rush.enCours=false; NV.rush.lu=Date.now(); }
+  }finally{ if(gen===nvGen){ NV.rush.enCours=false; NV.rush.lu=Date.now(); } }
+  if(gen!==nvGen) return;
   if(S.view==="accueil") render();
   if(NV.rush.relire){ NV.rush.relire=false; nvRushCharger(true); }
 }
 // 29/10 (Hervé) : Accueil relu après un geste Rush — le pont de l'app voit passer les appels de l'iframe : un geste qui change
 // l'état, accepté par le serveur, fait relire l'état Rush de l'Accueil en arrière-plan (à jour quand on y revient).
-const NV_RUSH_GESTES = Object.freeze(["rush_marquer_decouvert", "rush_valider", "rush_modifier", "rush_annuler", "rush_changer_rencontre", "rush_valider_combine", "rush_modifier_combine", "rush_convertir_combine"]);
+const NV_RUSH_GESTES = Object.freeze(["rush_marquer_decouvert", "rush_valider", "rush_modifier", "rush_annuler", "rush_changer_rencontre", "rush_valider_combine", "rush_modifier_combine", "rush_convertir_combine", "rush_miser_combine", "rush_annuler_combine"]);
 if(typeof rsvAppeler==="function"){
   const nvRsvOrigine = rsvAppeler;
   rsvAppeler = function(fn, args){
@@ -29614,6 +29618,13 @@ if(typeof rsvAppeler==="function"){
 }
 /* ⟦ACCUEIL-PHRASE-MOI⟧ 02/11 (Hervé) — rien n'attend : la phrase de l'image parle de TOI (place en ligue, sinon objectif Rush Réel). */
 NV.rangs={ lu:0, enCours:false, d:null, cle:"" };
+/* ⟦CACHE-COMPTE⟧ 20/12 (Hervé, sur le compte Douglas : « Pourquoi j'ai ces paris là sur ce compte ? Ce sont les miens pas ceux de
+   Douglas ») — changer de compte sans recharger la page laissait en mémoire l'Accueil du compte d'avant (paris Rush, série, défis,
+   suivis… relus seulement après 60 s). Au changement de compte (déconnexion, autre compte connecté) : tout le cache de l'Accueil
+   repart de zéro, et une lecture lancée par le compte d'avant qui revient après coup est ignorée (nvGen). */
+const NV_VIERGE = JSON.stringify(NV);
+let nvGen = 0, nvUidCache;
+function nvViderCaches(){ nvGen++; const V = JSON.parse(NV_VIERGE); Object.keys(V).forEach(k => { NV[k] = V[k]; }); }
 // Ligues en cours dont TOUTES les journées résolues sont consultées : un classement lu avant consultation trahirait le résultat.
 function nvLiguesClassables(){
   return (myLeagues||[]).filter(m=>m.lg && m.pid && m.lg.status!=="done" && (m.lg.current_day|0)>=1 && (m.lg.current_day|0)<=getSeen(m.lg.id,m.pid));
@@ -29770,7 +29781,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "8263250228bc47eea6aff0f29c639ffbab13f6866f1b793f94ebd0e4f735ccda";
+const RUSH_PAQUET_V2_SHA = "ef13d62237a047169c93527c96a92580babf0698ef322c3fb28423e1f4ed6454";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -31249,6 +31260,8 @@ function brancherRetourOAuthNatif(){
 // donnent pourtant une session tout aussi valide, indiscernable autrement.
 let modeRecuperation=false;
 db.auth.onAuthStateChange((event,session)=>{
+  { const u = session && session.user ? session.user.id : null;   // ⟦CACHE-COMPTE⟧ 20/12 : autre compte → cache de l'Accueil vidé
+    if(nvUidCache !== undefined && u !== nvUidCache){ try{ nvViderCaches(); }catch(e){} } nvUidCache = u; }
   if(event==="PASSWORD_RECOVERY"){ modeRecuperation=true; S.view="newPassword"; render(); }
   // ⚠️ Lot B (2026-09-13, audit auth) — SIGNED_OUT peut survenir SANS passer par logout() : un
   // refresh token expiré/révoqué (session distante invalidée, longue inactivité...) fait que
