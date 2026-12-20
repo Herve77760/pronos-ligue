@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.91";
+const APP_VERSION = "v8.557.92";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -30202,8 +30202,16 @@ function aideSur(el, h){   // e.sur : l'encadré remplacé par la bulle devient 
   if(AIDE.surEl && AIDE.surEl!==el){ const x=AIDE.surEl; x.style.visibility=x.dataset.aideVis||""; x.style.minHeight=x.dataset.aideMh||""; x.style.boxSizing=x.dataset.aideBs||""; delete x.dataset.aideVis; AIDE.surEl=null; }
   if(!el) return;
   if(!AIDE.surEl){ el.dataset.aideVis=el.style.visibility||""; el.dataset.aideMh=el.style.minHeight||""; el.dataset.aideBs=el.style.boxSizing||""; AIDE.surEl=el; }
-  el.style.visibility="hidden"; el.style.boxSizing="border-box"; const v=Math.round(h)+"px"; if(el.style.minHeight!==v) el.style.minHeight=v; }
-function aideRetirerBulle(){ const b=document.getElementById("aideBulle"); if(b) b.remove(); aideEspace(null); aideSur(null); }
+  el.style.visibility="hidden"; el.style.boxSizing="border-box";
+  // ⚠️ jamais de remise à 0 en passant : la page raccourcirait un instant et le navigateur la ferait remonter (vidéo d'Hervé 20/12)
+  if(h==null) return; const v=Math.round(h)+"px"; if(el.style.minHeight!==v) el.style.minHeight=v; }
+// Cale en bas de page tant qu'une bulle agrandit la page (e.sur / e.entre) : une page à peine plus longue que l'écran tenait
+// d'un coup en entier quand la barre d'adresse de Safari se replie, et Safari la renvoyait en haut (vidéo d'Hervé 20/12).
+function aideCale(on){ let c=document.getElementById("aideCale");
+  if(!on || !AIDE.racine || !AIDE.racine.isConnected){ if(c) c.remove(); return; }
+  if(!c){ c=document.createElement("div"); c.id="aideCale"; c.setAttribute("aria-hidden","true"); c.style.height="120px"; }
+  if(c.parentNode!==AIDE.racine || c.nextElementSibling) AIDE.racine.appendChild(c); }
+function aideRetirerBulle(){ const b=document.getElementById("aideBulle"); if(b) b.remove(); aideEspace(null); aideSur(null); aideCale(false); }
 function aideNettoyer(){ aideRetirerDoigt(); aideRetirerBulle(); }
 function aideVisible(r){ return r.width>0 && r.height>0 && r.bottom>0 && r.top<window.innerHeight; }
 // Doigt sous le bouton visé ; bulle AU-DESSUS du bouton (pointe vers le doigt), ou dessous s'il n'y a pas la place ;
@@ -30228,17 +30236,17 @@ function aidePlacerBulle(){
   if(hautB && basB){ const rh=hautB.getBoundingClientRect(), bh=bu.offsetHeight, marge=26;
     bu.style.width=Math.round(rh.width)+"px"; bu.style.left=Math.round(rh.left+sx)+"px"; bu.style.top=Math.round(rh.bottom+sy+marge)+"px";
     bu.style.setProperty("--q", "28%"); bu.classList.remove("pointe-bas","pointe-haut"); bu.classList.add("pointe-deux");
-    aideEspace(basB, bu.offsetHeight+marge+18); bu.style.visibility=""; return; }
+    aideEspace(basB, bu.offsetHeight+marge+18); aideCale(true); bu.style.visibility=""; return; }
   aideEspace(null);
   // bulle À LA PLACE d'un encadré (e.sur) : posée sur lui, sous les doigts des boutons du dessus ; pointes vers le haut et le bas
   const surB=(e && e.sur && acc && bu.dataset.cle===e.cle) ? acc.querySelector(e.sur) : null;
-  if(surB){ aideSur(surB, 0); const rs=surB.getBoundingClientRect(); let top=rs.top;
+  if(surB){ aideSur(surB, null); const rs=surB.getBoundingClientRect(); let top=rs.top;
     (AIDE.doigts||[]).forEach(o=>{ const q=o.cible.getBoundingClientRect(); if(q.bottom<=rs.top+4) top=Math.max(top, q.bottom-14+60+4); });
     bu.style.width=Math.round(rs.width)+"px"; bu.style.left=Math.round(rs.left+sx)+"px"; bu.style.top=Math.round(top+sy)+"px";
     const c0=(AIDE.doigts||[])[0], qx=c0 ? (c0.cible.getBoundingClientRect().left+c0.cible.getBoundingClientRect().width/2-rs.left) : rs.width*0.28;
     bu.style.setProperty("--q", Math.round(Math.max(24, Math.min(rs.width-24, qx)))+"px"); bu.classList.remove("pointe-bas","pointe-haut"); bu.classList.add("pointe-deux");
-    aideSur(surB, (top-rs.top)+bu.offsetHeight+6); bu.style.visibility=""; return; }
-  aideSur(null); bu.style.width="";
+    aideSur(surB, (top-rs.top)+bu.offsetHeight+6); aideCale(true); bu.style.visibility=""; return; }
+  aideSur(null); aideCale(false); bu.style.width="";
   let ax=null, r=null;
   if(AIDE.cible){ r=AIDE.cible.getBoundingClientRect(); if(!(r.width>0 && r.height>0)){ bu.style.visibility="hidden"; return; } ax=r.right-46; }
   bu.style.visibility="";
