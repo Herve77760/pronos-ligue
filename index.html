@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.98";
+const APP_VERSION = "v8.557.99";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -29758,7 +29758,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "ec27986325655d8665f9f4784e51bf6dc7af7aab2198be2c50f30e39a82e70ba";
+const RUSH_PAQUET_V2_SHA = "c673f74876c14e306a955589f40f877bf1d9d3dbc72a56925376326228da557a";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -30065,6 +30065,26 @@ function aideEtape(){
   const todo=(homeTodo||[]).filter(x=>x && x.lg && x.kind!=="declencher");
   const plusieurs=ligues.length>1, nomL=x=>plusieurs ? `<b>${esc(x.lg.name)}</b> · ` : "";
   const ligneL=x=>`#v2AFaire [data-nv-kind="${x.kind}"][data-nv-ligue="${x.lg.id}"]`;
+  // ⟦ACCUEIL-A-JOUR-LIGUE⟧ 20/12 (Hervé : « le tout est à jour concerne ligue ? … dire que ligue est à jour et en attente des autres
+  //   joueurs … et proposer de jouer à rush ») : une ligne par ligue en cours, réutilisée par « Tout est à jour » et par le point 6
+  const aideLignesLigues=()=>{
+  const L=[], lib=m=>`<b>${plusieurs ? esc(m.lg.name) : t("Ligue")}</b> : `;
+    const tplM=t("modifiable jusqu'à {a}").split("{a}")[0], tplA=t("attente de ton adversaire");
+    for(const m of ligues){
+      if(L.length>=3) break;
+      const s0=m.lg.status;
+      if(s0==="running"){
+        const a=nvAttente(m), tx=String(a.txt||""), D=NV_DUELS[m.lg.id];
+        if(tplM && tx.indexOf(tplM)===0) L.push("✅ "+lib(m)+t("c'est joué, modifiable jusqu'à {h}.",{h:tx.slice(tplM.length)}));
+        else if(tx.indexOf(tplA)===0) L.push("⏳ "+lib(m)+t("tu as joué, ton adversaire pas encore."));
+        else if((D && D.parie) || todo.length===0 && (homeTodo||[]).some(x=>x && x.lg && x.lg.id===m.lg.id && x.kind==="declencher")) L.push("✅ "+lib(m)+t("c'est joué, résultats après les matchs."));
+        else L.push("⏳ "+lib(m)+t("prochaine journée bientôt."));
+      } else if(s0==="truce"){ const st=m.lg.prep_summary && m.lg.prep_summary.treve_st, d=aideJour(st && st.deadline ? new Date(st.deadline).getTime() : 0);
+        L.push("✅ "+lib(m)+(d ? t("tes enchères sont placées, résultat le {d}.",{d}) : t("tes enchères sont placées.")));
+      } else if(s0==="prep") L.push("✅ "+lib(m)+t("préparation faite, on attend les autres."));
+      else if(s0==="starting" || s0==="resolving") L.push("⏳ "+lib(m)+t("ça démarre bientôt."));
+    }
+    return L; };
   if(!ligues.length && !(r && r.commence)) return aideEtapeVide();
   // 1. résultat à découvrir
   const res=todo.find(x=>x.kind==="resultats" || x.kind==="coulisses" || x.kind==="prepdeclencher" || x.kind==="treve" || x.kind==="trevedeclencher");
@@ -30104,7 +30124,9 @@ function aideEtape(){
   if(r && !r.bloque && ER && ER.multi && ER.multi.actif===true && !ER.a_decouvrir && ER.peut_parier===true && ouv.length>0)
     return { cle:"rautre", cible:document.querySelector("#v2RushJouer") ? "#v2RushJouer" : "#v2RushReel", txt:"⏳ "+t("Ton duel est lancé, résultat après le match.")+"<br>👆 "+t("Tu peux en lancer un autre en attendant !") };
   if(r && r.peutChoisir){
-    if(ligues.length) return { cle:"rajour", cible:"#v2RushJouer", txt:"😌 "+t("Tout est à jour ! Envie de jouer en attendant ?")+" 👆 "+t("Lance un duel Rush.") };
+    if(ligues.length){ const LL=aideLignesLigues();
+      return { cle:"rajour", cible:"#v2RushJouer", txt: LL.length ? LL.join("<br>")+"<br>👆 "+t("En attendant, lance un duel Rush !")
+        : "😌 "+t("Tout est à jour ! Envie de jouer en attendant ?")+" 👆 "+t("Lance un duel Rush.") }; }
     const o=NV.rush.etat && NV.rush.etat.reel && NV.rush.etat.reel.statut && NV.rush.etat.reel.statut.objectif;
     const obj = o && o.etat==="accessible" && +o.manque>0 && r.division ? " "+t("Encore {a} pour monter en {b}.",{a:nvPts(+o.manque), b:nvSvDiv((+r.division||7)-1)}) : "";
     return { cle:"rjouer", cible:"#v2RushJouer", txt:"👆 "+t("Tu peux jouer un duel !")+obj };
@@ -30114,22 +30136,7 @@ function aideEtape(){
   if(lob) return { cle:"lobby:"+lob.lg.id, cible:"#v2Ligue-"+lob.lg.id, txt:"👆 "+(plusieurs?`<b>${esc(lob.lg.name)}</b> · `:"")+t("Ta ligue attend tes potes ! Partage ton code pour qu'ils te rejoignent.") };
   // 6. rien à faire — 20/12 soir (Hervé : « ça me dit juste que mes enchères sont placées … est ce qu'il faudrait dire que je suis à
   //    jour sur rush ») : UNE LIGNE PAR MODE (chaque ligue en cours, puis Rush), sans doigt ; rien à dire → « Tout est à jour ».
-  const L=[], lib=m=>`<b>${plusieurs ? esc(m.lg.name) : t("Ligue")}</b> : `;
-  const tplM=t("modifiable jusqu'à {a}").split("{a}")[0], tplA=t("attente de ton adversaire");
-  for(const m of ligues){
-    if(L.length>=3) break;
-    const s0=m.lg.status;
-    if(s0==="running"){
-      const a=nvAttente(m), tx=String(a.txt||""), D=NV_DUELS[m.lg.id];
-      if(tplM && tx.indexOf(tplM)===0) L.push("✅ "+lib(m)+t("c'est joué, modifiable jusqu'à {h}.",{h:tx.slice(tplM.length)}));
-      else if(tx.indexOf(tplA)===0) L.push("⏳ "+lib(m)+t("tu as joué, ton adversaire pas encore."));
-      else if((D && D.parie) || todo.length===0 && (homeTodo||[]).some(x=>x && x.lg && x.lg.id===m.lg.id && x.kind==="declencher")) L.push("✅ "+lib(m)+t("c'est joué, résultats après les matchs."));
-      else L.push("⏳ "+lib(m)+t("prochaine journée bientôt."));
-    } else if(s0==="truce"){ const st=m.lg.prep_summary && m.lg.prep_summary.treve_st, d=aideJour(st && st.deadline ? new Date(st.deadline).getTime() : 0);
-      L.push("✅ "+lib(m)+(d ? t("tes enchères sont placées, résultat le {d}.",{d}) : t("tes enchères sont placées.")));
-    } else if(s0==="prep") L.push("✅ "+lib(m)+t("préparation faite, on attend les autres."));
-    else if(s0==="starting" || s0==="resolving") L.push("⏳ "+lib(m)+t("ça démarre bientôt."));
-  }
+  const L=aideLignesLigues();
   if(r && r.commence){
     const ouvR=ouv.length || ((r.lives||[]).length+(r.avants||[]).length) || (r.engage ? 1 : 0);
     if(ouvR>0){ const lim=ER && ER.peut_parier===false;
