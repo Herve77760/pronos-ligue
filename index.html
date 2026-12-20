@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.95";
+const APP_VERSION = "v8.557.96";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -29756,7 +29756,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "78d09aec9a559481e68ac2efeceae1c87d5d0eb7505fd5b9a30ec4f086130d5d";
+const RUSH_PAQUET_V2_SHA = "3b8240ea1da944c0a33bdc48f4228bb1cc40b1e28f504cbd3cd36922cfaea7cb";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -30007,7 +30007,8 @@ function rushReelOk(){ return !!(AUTH && AUTH.id===ADMIN_ID); }   // ⟦RUSH-REE
 function aideLire(){ if(AIDE.simu) return AIDE.simuEtat; try{ const o=JSON.parse(localStorage.getItem(AIDE_CLE)||"null");
   if(o && typeof o==="object") return { on:o.on!==false, bienvenue:o.bienvenue===true, fermes:(o.fermes && typeof o.fermes==="object") ? o.fermes : {},
     choix:(o.choix==="rush" || o.choix==="ligue") ? o.choix : null, lance:o.lance===true, tutoLigues:o.tutoLigues===true, tutoRush:o.tutoRush===true,
-    vusRush:Array.isArray(o.vusRush) ? o.vusRush.filter(k=>typeof k==="string" && /^r[0-9]{1,2}[a-c]?$/.test(k)).slice(-40) : [] }; }catch(e){}
+    vusRush:Array.isArray(o.vusRush) ? o.vusRush.filter(k=>typeof k==="string" && /^r[0-9]{1,2}[a-c]?$/.test(k)).slice(-40) : [],
+    revoirRush:o.revoirRush===true, rzRush:Number.isFinite(o.rzRush) ? o.rzRush : 0 }; }catch(e){}
   return { on:true, bienvenue:false, fermes:{} }; }   // jamais vu = nouveau joueur : aide active d'office
 function aideEcrire(o){ if(AIDE.simu){ AIDE.simuEtat=o; return; } try{ const k=Object.keys(o.fermes||{}); if(k.length>40) k.slice(0,k.length-40).forEach(x=>delete o.fermes[x]);
   localStorage.setItem(AIDE_CLE, JSON.stringify(o)); }catch(e){} }
@@ -30294,8 +30295,12 @@ function aideMaj(){
     if(bu.parentNode!==document.body) document.body.appendChild(bu); }
   aidePlacer();
 }
-function aideBascule(){ const o=aideLire(); o.on=!o.on; if(o.on) o.fermes={}; aideEcrire(o); AIDE.vueCle=null; aideMaj();
-  try{ toast(o.on ? t("Le Maestro est là pour t'aider.") : t("Le Maestro se retire. Touche-le pour le rappeler.")); }catch(e){} }
+/* 21/12 (Hervé : « comment réactiver une info qu'on aurait déjà lue ? ») — rallumer le Maestro = il reprend TOUS ses conseils, une fois
+   chacun, là où ils servent (Accueil, Ligues, Rush) ; dans Rush, même pour un joueur déjà installé (revoirRush), jusqu'à ce qu'on l'éteigne. */
+function aideBascule(){ const o=aideLire(); o.on=!o.on;
+  if(o.on){ o.fermes={}; o.vusRush=[]; o.tutoRush=false; o.revoirRush=true; o.rzRush=Date.now(); } else o.revoirRush=false;
+  aideEcrire(o); AIDE.vueCle=null; aideMaj(); try{ aideRushEnvoyer(true); }catch(e){}
+  try{ toast(o.on ? t("Le Maestro reprend ses conseils depuis le début.") : t("Le Maestro se retire. Touche-le pour qu'il reprenne ses conseils.")); }catch(e){} }
 function aideBienvenueVue(){ const o=aideLire(); o.bienvenue=true; aideEcrire(o); aideMaj(); }
 function aideFermer(){ const o=aideLire(); if(AIDE.e && AIDE.e.cle){ o.fermes[AIDE.e.cle]=1; aideEcrire(o); } aideMaj(); }
 function aideRouvrir(){ const o=aideLire(); if(AIDE.e && AIDE.e.cle) delete o.fermes[AIDE.e.cle]; aideEcrire(o); aideMaj(); }
@@ -30334,7 +30339,8 @@ function aideRushEnvoyer(force){
   if(!aideOk() || !RT.fenetre || S.view!=="rush") return;
   const st=aideLire(), b=document.getElementById("aideMaestro"), h=document.getElementById("rushHote");
   let bx=40; if(b && h){ const rb=b.getBoundingClientRect(), rh=h.getBoundingClientRect(); if(rb.width>0) bx=Math.round(rb.left+rb.width/2-rh.left); }
-  const m={ canal:RUSH_TEST_CANAL, type:"aide", v:1, on:st.on!==false, vus:(Array.isArray(st.vusRush) ? st.vusRush : []).slice(-40), tuto:st.tutoRush===true, bx };
+  const m={ canal:RUSH_TEST_CANAL, type:"aide", v:1, on:st.on!==false, vus:(Array.isArray(st.vusRush) ? st.vusRush : []).slice(-40), tuto:st.tutoRush===true, bx,
+    revoir:st.revoirRush===true, rz:Number.isFinite(st.rzRush) ? st.rzRush : 0 };
   const sig=JSON.stringify(m);
   if(!force && AIDE.rushFen===RT.fenetre && AIDE.rushSig===sig) return;
   AIDE.rushFen=RT.fenetre; AIDE.rushSig=sig;
