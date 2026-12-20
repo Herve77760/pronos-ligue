@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.99";
+const APP_VERSION = "v8.557.100";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -25432,6 +25432,18 @@ spcDuelsHTML = function(d, mode){
 };
 // ── Palmarès › Moi › historique Rush : détail des duels d'une saison (remplace le rendu N2c ✅ / 🟰 / ❌) ─────────────────────
 const sppSaisonAvant = spcDuelsSaisonHTML;
+/* ⟦COMBINE-INFOS⟧ 20/12 (Hervé : « le pari du match était bon … on n'a pas l'info que c'est lié à un combiné perdant ») — même phrase que
+   RushResultatDuel.combineTxt (paquet Rush), version courte ; serveur rush_duels_saison.combine (rush_combine_resume). */
+function sppComb(c){
+  if(!c || typeof c!=="object") return "";
+  const r=Array.isArray(c.rates) ? c.rates.filter(x=>typeof x==="string" && x).join(" / ") : "", en=sppEn();
+  const txt = c.etat==="gagne" ? (en ? "🔗 combo won" : "🔗 combiné gagné")
+    : c.etat!=="perdu" ? (en ? "🔗 combo" : "🔗 combiné")
+    : c.moi==="bon" ? (en ? "✓ Right prediction, but 🔗 combo lost"+(r?" ("+r+" missed)":"") : "✓ Bon prono, mais 🔗 combiné perdu"+(r?" ("+r+" a raté)":""))
+    : c.moi==="rate" ? (en ? "✗ · 🔗 combo lost" : "✗ · 🔗 combiné perdu")
+    : (en ? "🔗 combo lost"+(r?": "+r+" missed":"") : "🔗 combiné perdu"+(r?" : "+r+" a raté":""));
+  return `<br><span class="comb-info" data-comb="${esc(String(c.etat||""))}" style="${c.etat==="perdu" ? "color:#e06c69" : "opacity:.85"}">${esc(txt)}</span>`;
+}
 spcDuelsSaisonHTML = function(data){
   if(!sprActif()) return sppSaisonAvant.apply(this, arguments);
   const L=Array.isArray(data.duels) ? data.duels.filter(x=>x && typeof x==="object") : [], C=SPP_CONF[sppEn() ? "en" : "fr"];
@@ -25443,7 +25455,7 @@ spcDuelsSaisonHTML = function(data){
     if(SPP_GLYPHE[s.issue]){ o.duels++; if(sprNum(s.net)>0) o.rentables++; o[{V:"victoires",N:"nuls",D:"defaites"}[s.issue]]++; if(anc) o.ancien++; }
     const adv = a.indisponible===true ? sprL("joueur indisponible","player unavailable") : (a.ia===true ? sprL("Joueur IA","AI player") : String(a.pseudo||"?"));
     return `<div data-rush-duel="${sprNum(x.numero)}" data-points="${sprNum(s.points)}" data-issue="${esc(String(s.issue||""))}" style="margin:3px 0;overflow-wrap:anywhere">${sprNum(x.numero)}. <b>${esc(sppPts(s.points))}</b> ${iss} ${nom}${esc(spcScore(r))}${sf}<br>
-      <span style="opacity:.85">${esc(spcPick(p.sel, r))} · ${euro(sprNum(p.mise))}${p.cote!=null ? " @ "+esc(String(p.cote).replace(".", sppEn()?".":",")) : ""}${spcBonus(p.bonus)} · ${esc(sprL("Net","Net"))} ${spcSigne(sprNum(s.net))} · ${esc(C[s.issue]||"")} · ${esc(sprL("contre","vs"))} ${esc(adv)}${anc ? " · "+esc(SPP_ANCIEN()) : ""}</span></div>`; }).join("");
+      <span style="opacity:.85">${esc(spcPick(p.sel, r))} · ${euro(sprNum(p.mise))}${p.cote!=null ? " @ "+esc(String(p.cote).replace(".", sppEn()?".":",")) : ""}${spcBonus(p.bonus)} · ${esc(sprL("Net","Net"))} ${spcSigne(sprNum(s.net))} · ${esc(C[s.issue]||"")} · ${esc(sprL("contre","vs"))} ${esc(adv)}${anc ? " · "+esc(SPP_ANCIEN()) : ""}</span>${sppComb(x.combine)}</div>`; }).join("");
   const res=o.duels ? `<div class="mini" data-rush-bilan-points="1" style="margin:4px 0 2px">${esc(sprL("Duels rentables (net positif)","Profitable duels (positive net)"))} : <b>${o.rentables} / ${o.duels}</b><br>${esc(sprL("Face à tes adversaires","Against your opponents"))} : <b>${esc(sppFace(o))}</b></div>` : "";
   return `${res}<div data-rush-duels-saison="${L.length}" style="margin-top:4px">${lignes || esc(sprL("Aucun duel.","No duel."))}</div>`
     +`<span style="opacity:.8">⏳ ${esc(sprL("Partage du bilan : en préparation.","Review sharing: in preparation."))}</span>`;
@@ -29758,7 +29770,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "c673f74876c14e306a955589f40f877bf1d9d3dbc72a56925376326228da557a";
+const RUSH_PAQUET_V2_SHA = "8263250228bc47eea6aff0f29c639ffbab13f6866f1b793f94ebd0e4f735ccda";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
