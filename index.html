@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.89";
+const APP_VERSION = "v8.557.90";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -30021,12 +30021,13 @@ function aideQuand(ts){ if(!ts) return ""; const d=new Date(ts), now=new Date(),
 function aideJour(ts){ return ts ? new Date(ts).toLocaleDateString(lang==="en"?'en-GB':'fr-FR',{day:'2-digit',month:'2-digit'}) : ""; }
 /* Accueil vide (ni ligue ni Rush commencé) — 20/12 soir (Hervé : « avoir le message entre les deux blocs rush et ligue avec le doigt
    qui montre où cliquer. Le but est que le joueur puisse apprendre et savoir où cliquer ») : la bulle se pose DANS la page, entre le
-   bloc Rush et le bloc Ligues, un doigt sur CHAQUE bouton (seule exception à « un seul doigt » : c'est un choix) ; ces boutons mènent
+   bloc Rush et le bloc Ligues (bulle PAR-DESSUS la page, Hervé 20/12 : le bloc Ligues descend juste le temps de la bulle, rien
+   n'est caché), un doigt sur CHAQUE bouton (seule exception à « un seul doigt » : c'est un choix) ; ces boutons mènent
    à la page Rush / Ligues (aideVers), où le Maestro proposera tuto ou démarrage (étapes suivantes). Plus de boutons dans la bulle. */
 function aideEtapeVide(){
   const rush=nvRushOk() && (document.getElementById("nvDecouvrirRush") || document.getElementById("nvPremierDuel"));
   const cR=document.getElementById("nvPremierDuel") ? "#nvPremierDuel" : "#nvDecouvrirRush";
-  return { cle:"vide", enLigne: rush ? "#nvInvitRush" : null, cibles: rush ? [cR, "#nvDecouvrirLigues"] : ["#nvDecouvrirLigues"],
+  return { cle:"vide", entre: rush ? "#nvInvitRush" : null, cibles: rush ? [cR, "#nvDecouvrirLigues"] : ["#nvDecouvrirLigues"],
     txt:t("Par quoi tu commences ? Tout se joue avec de l'argent fictif, jamais du vrai.")
       +(rush ? "<br>⚡ "+t("<b>Rush</b>, au-dessus : des duels rapides contre d'autres joueurs, quand tu veux.") : "")
       +"<br>🏆 "+t(rush ? "<b>Ligue</b>, en dessous : un championnat entre potes, un duel par journée." : "<b>Ligue</b> : un championnat entre potes, un duel par journée.") };
@@ -30125,12 +30126,13 @@ function aideEtape(){
   ".aide-badge.off .aide-tete{filter:grayscale(1);opacity:.7;border-color:#94a3b8}",
   ".aide-badge.off .aide-pill{background:#475569;color:#e2e8f0}",
   "@keyframes aideHalo{0%,100%{box-shadow:0 0 0 0 rgba(251,191,36,.65)}50%{box-shadow:0 0 0 6px rgba(251,191,36,0)}}",
-  ".aide-bulle{position:fixed;z-index:61;box-sizing:border-box;width:min(300px,calc(100vw - 24px));display:flex;gap:10px;align-items:flex-start;padding:11px 30px 12px 11px;border-radius:20px;",
+  ".aide-bulle{position:absolute;z-index:61;box-sizing:border-box;width:min(300px,calc(100vw - 24px));display:flex;gap:10px;align-items:flex-start;padding:11px 30px 12px 11px;border-radius:20px;",
   "  background:linear-gradient(150deg,#3a2c7a 0%,#221a4a 100%);border:1.5px solid rgba(251,191,36,.85);box-shadow:0 10px 28px rgba(0,0,0,.55),0 0 0 4px rgba(251,191,36,.08);animation:aideEntree .3s ease-out}",
   ".aide-bulle::after{content:'';position:absolute;left:calc(var(--q,50%) - 8px);width:16px;height:16px;border-radius:0 0 4px 0;background:#241b4d;border-right:1.5px solid rgba(251,191,36,.85);border-bottom:1.5px solid rgba(251,191,36,.85);transform:rotate(45deg)}",
   ".aide-bulle.pointe-bas::after{bottom:-9px}",
-  ".aide-bulle.en-ligne{position:relative;left:auto;top:auto;width:auto;margin:12px 0;padding:12px 14px 13px 12px;z-index:1}",
-  ".aide-bulle.en-ligne::after{display:none}",
+  ".aide-bulle.fixe{position:fixed}",
+  ".aide-bulle.pointe-deux::after{top:-9px;transform:rotate(225deg);background:#38297a}",
+  ".aide-bulle.pointe-deux::before{content:'';position:absolute;left:calc(var(--q,50%) - 8px);bottom:-9px;width:16px;height:16px;border-radius:0 0 4px 0;background:#241b4d;border-right:1.5px solid rgba(251,191,36,.85);border-bottom:1.5px solid rgba(251,191,36,.85);transform:rotate(45deg)}",
   ".aide-bulle.pointe-haut::after{top:-9px;transform:rotate(225deg);background:#38297a}",
   ".aide-av{flex:none;width:34px;height:34px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 30%,#5b47a8,#1a1433 75%);border:1.5px solid #fbbf24}",
   ".aide-av img{width:58px;max-width:none;display:block;margin:-1px 0 0 -8px}",
@@ -30147,7 +30149,7 @@ function aideEtape(){
   "@keyframes aideEntree{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}",
   ".aide-cible{animation:aideLueur 1.6s ease-in-out infinite !important;position:relative}",
   "@keyframes aideLueur{0%,100%{box-shadow:0 0 0 2px rgba(251,191,36,.95),0 0 0 0 rgba(251,191,36,.55)}50%{box-shadow:0 0 0 2px rgba(251,191,36,1),0 0 0 9px rgba(251,191,36,0)}}",
-  ".aide-doigt{position:fixed;z-index:60;width:56px;height:60px;cursor:pointer;-webkit-tap-highlight-color:transparent}",
+  ".aide-doigt{position:absolute;z-index:60;width:56px;height:60px;cursor:pointer;-webkit-tap-highlight-color:transparent}",
   ".aide-main{position:absolute;left:6px;top:8px;font-size:42px;line-height:1;filter:drop-shadow(0 4px 6px rgba(0,0,0,.6));animation:aideTape 1.3s ease-in-out infinite}",
   ".aide-onde{position:absolute;left:7px;top:-6px;width:26px;height:26px;border-radius:50%;border:3px solid #fbbf24;opacity:0;animation:aideOnde 1.3s ease-out infinite}",
   "@keyframes aideTape{0%,100%{transform:translateY(0)}40%{transform:translateY(-12px)}55%{transform:translateY(-9px) scale(.94)}70%{transform:translateY(-4px)}}",
@@ -30160,7 +30162,7 @@ function aideBulleHTML(e, bienvenue){
   const pseudo=esc((AUTH&&AUTH.name)||""), av=`<span class="aide-av"><img src="${AIDE_IMG}" alt=""></span>`;
   if(bienvenue) return `${av}<div class="aide-txt">👋 ${t("Salut {a}, je suis le Maestro ! Je te guide pas à pas. Touche-moi en haut quand tu veux me couper.",{a:pseudo})}
     <div><button type="button" class="aide-ok" id="aideOk" onclick="aideBienvenueVue()">${t("C'est parti !")}</button></div></div>`;
-  return `${av}<div class="aide-txt">${e.txt}</div>`+(e.enLigne ? "" : `<button type="button" class="aide-x" id="aideFermer" onclick="aideFermer()" aria-label="${t("Fermer")}">×</button>`);
+  return `${av}<div class="aide-txt">${e.txt}</div><button type="button" class="aide-x" id="aideFermer" onclick="aideFermer()" aria-label="${t("Fermer")}">×</button>`;
 }
 function aideRetirerDoigt(){ (AIDE.doigts||[]).forEach(o=>o.el.remove()); AIDE.doigts=[]; AIDE.doigt=null; AIDE.cible=null;
   document.querySelectorAll(".aide-cible").forEach(x=>x.classList.remove("aide-cible")); }
@@ -30170,35 +30172,53 @@ function aideDoigtsMaj(cibles){
   aideRetirerDoigt();
   AIDE.doigts=cibles.map((c,i)=>{ c.classList.add("aide-cible");
     const d=document.createElement("div"); d.className="aide-doigt"; d.id=i ? "aideDoigt"+(i+1) : "aideDoigt"; d.setAttribute("role","button"); d.setAttribute("aria-label", t("Aide"));
-    d.innerHTML='<span class="aide-onde"></span><span class="aide-main">👆</span>'; d.onclick=()=>{ if(AIDE.e && AIDE.e.enLigne) c.click(); else aideRouvrir(); }; document.body.appendChild(d); return { el:d, cible:c }; });
+    d.innerHTML='<span class="aide-onde"></span><span class="aide-main">👆</span>'; d.onclick=()=>{ if(AIDE.e && AIDE.e.entre) c.click(); else aideRouvrir(); }; document.body.appendChild(d); return { el:d, cible:c }; });
   AIDE.doigt=AIDE.doigts.length ? AIDE.doigts[0].el : null; AIDE.cible=AIDE.doigts.length ? AIDE.doigts[0].cible : null;
 }
-function aideRetirerBulle(){ const b=document.getElementById("aideBulle"); if(b) b.remove(); }
+function aideEspace(el, px){   // espace ouvert sous le bloc du haut (« entre ») : marge du bloc suivant, rendue à la fermeture
+  if(AIDE.espace && AIDE.espace!==el){ AIDE.espace.style.marginTop=AIDE.espace.dataset.aideMt||""; delete AIDE.espace.dataset.aideMt; AIDE.espace=null; }
+  if(!el) return;
+  if(!AIDE.espace){ el.dataset.aideMt=el.style.marginTop||""; AIDE.espace=el; }
+  const v=Math.round(px)+"px"; if(el.style.marginTop!==v) el.style.marginTop=v; }
+function aideRetirerBulle(){ const b=document.getElementById("aideBulle"); if(b) b.remove(); aideEspace(null); }
 function aideNettoyer(){ aideRetirerDoigt(); aideRetirerBulle(); }
 function aideVisible(r){ return r.width>0 && r.height>0 && r.bottom>0 && r.top<window.innerHeight; }
 // Doigt sous le bouton visé ; bulle AU-DESSUS du bouton (pointe vers le doigt), ou dessous s'il n'y a pas la place ;
 // sans bouton à toucher : bulle sous le Maestro de la barre du haut (pointe vers lui).
-function aidePlacer(){
-  const bu=document.getElementById("aideBulle"), vw=window.innerWidth;
-  const tb=document.getElementById("topBar"), haut=tb ? Math.max(0, tb.getBoundingClientRect().bottom) : 0;
+// D'abord la bulle (qui peut ouvrir un espace et faire descendre un bloc), PUIS les doigts, sur la page déjà en place.
+function aidePlacer(){ aidePlacerBulle(); aidePlacerDoigts(); }
+function aidePlacerDoigts(){
+  const sx=window.scrollX||0, sy=window.scrollY||0;
   if((AIDE.doigts||[]).some(o=>!o.cible.isConnected)) aideRetirerDoigt();
   (AIDE.doigts||[]).forEach(o=>{ const q=o.cible.getBoundingClientRect();
-    if(!aideVisible(q)){ o.el.style.display="none"; return; }
-    o.el.style.display=""; o.el.style.left=Math.round(q.right-70)+"px"; o.el.style.top=Math.round(q.bottom-14)+"px"; });
-  if(!bu) return;
-  if(bu.classList.contains("en-ligne")){ bu.style.visibility=""; return; }   // bulle posée dans la page : rien à placer
+    if(!(q.width>0 && q.height>0)){ o.el.style.display="none"; return; }
+    o.el.style.display=""; o.el.style.left=Math.round(q.right-70+sx)+"px"; o.el.style.top=Math.round(q.bottom-14+sy)+"px"; });
+}
+function aidePlacerBulle(){
+  const bu=document.getElementById("aideBulle"), vw=document.documentElement.clientWidth || window.innerWidth, sx=window.scrollX||0, sy=window.scrollY||0;
+  const tb=document.getElementById("topBar"), haut=tb ? Math.max(0, tb.getBoundingClientRect().bottom) : 0;
+  if(!bu){ aideEspace(null); return; }
+  bu.classList.remove("fixe","pointe-deux");
+  // bulle ENTRE deux blocs : dans l'espace ouvert sous le bloc du haut, pointes vers le haut ET vers le bas
+  const e=AIDE.e, acc=document.getElementById("nvAccueil"), hautB=(e && e.entre && acc && bu.dataset.cle===e.cle) ? acc.querySelector(e.entre) : null;
+  const basB=hautB ? hautB.nextElementSibling : null;
+  if(hautB && basB){ const rh=hautB.getBoundingClientRect(), bh=bu.offsetHeight, marge=26;
+    bu.style.width=Math.round(rh.width)+"px"; bu.style.left=Math.round(rh.left+sx)+"px"; bu.style.top=Math.round(rh.bottom+sy+marge)+"px";
+    bu.style.setProperty("--q", "28%"); bu.classList.remove("pointe-bas","pointe-haut"); bu.classList.add("pointe-deux");
+    aideEspace(basB, bu.offsetHeight+marge+18); bu.style.visibility=""; return; }
+  aideEspace(null); bu.style.width="";
   let ax=null, r=null;
-  if(AIDE.cible){ r=AIDE.cible.getBoundingClientRect();
-    if(!aideVisible(r)){ bu.style.visibility="hidden"; return; }
-    ax=r.right-46; }
+  if(AIDE.cible){ r=AIDE.cible.getBoundingClientRect(); if(!(r.width>0 && r.height>0)){ bu.style.visibility="hidden"; return; } ax=r.right-46; }
   bu.style.visibility="";
   const bw=bu.offsetWidth, bh=bu.offsetHeight;
-  let top, bas;
+  let top, bas, fixe=false;
   if(r){ top=r.top-bh-12; bas=true; if(top<haut+6){ top=r.bottom+50; bas=false; } }
   else { const b=document.getElementById("aideMaestro"); if(!b){ bu.style.visibility="hidden"; return; }
-    const br=b.getBoundingClientRect(), pl=b.querySelector(".aide-pill"), pb=pl ? pl.getBoundingClientRect().bottom : br.bottom; ax=br.left+br.width/2; top=Math.max(br.bottom, pb)+13; bas=false; }
+    const br=b.getBoundingClientRect(), pl=b.querySelector(".aide-pill"), pb=pl ? pl.getBoundingClientRect().bottom : br.bottom; ax=br.left+br.width/2; top=Math.max(br.bottom, pb)+13; bas=false;
+    const pos=tb ? getComputedStyle(tb).position : ""; fixe=(pos==="fixed" || pos==="sticky"); }   // sous le Maestro : suit la barre du haut
   const left=Math.max(12, Math.min(vw-bw-12, ax-bw*0.72));
-  bu.style.left=Math.round(left)+"px"; bu.style.top=Math.round(top)+"px";
+  bu.classList.toggle("fixe", fixe);
+  bu.style.left=Math.round(left+(fixe?0:sx))+"px"; bu.style.top=Math.round(top+(fixe?0:sy))+"px";
   bu.style.setProperty("--q", Math.round(Math.max(22, Math.min(bw-22, ax-left)))+"px");
   bu.classList.toggle("pointe-bas", bas); bu.classList.toggle("pointe-haut", !bas);
 }
@@ -30223,15 +30243,12 @@ function aideMaj(){
   const cible=cibles[0] || null;
   // nouvelle étape : amener le bouton à l'écran
   if(cle!==AIDE.vueCle){ AIDE.vueCle=cle; if(cible){ const r=cible.getBoundingClientRect(); if(!(r.top>140 && r.bottom<window.innerHeight-90)) try{ cible.scrollIntoView({block:"center"}); }catch(x){} } }
-  // bulle (refaite seulement si son contenu change) : flottante, ou posée dans la page (e.enLigne : juste après cet élément)
+  // bulle (refaite seulement si son contenu change), par-dessus la page
   if(ferme) aideRetirerBulle();
   else { const html=aideBulleHTML(e||{}, bienvenue), h=String(html.length)+":"+html.slice(-80); let bu=document.getElementById("aideBulle");
     if(!bu){ bu=document.createElement("div"); bu.id="aideBulle"; bu.className="aide-bulle"; bu.style.visibility="hidden"; }
     if(bu.dataset.cle!==cle || bu.dataset.h!==h){ bu.dataset.cle=cle; bu.dataset.h=h; bu.innerHTML=html; }
-    const ref=(!bienvenue && e && e.enLigne) ? acc.querySelector(e.enLigne) : null;
-    bu.classList.toggle("en-ligne", !!ref);
-    if(ref){ if(ref.nextElementSibling!==bu) ref.insertAdjacentElement("afterend", bu); bu.style.left=""; bu.style.top=""; }
-    else if(bu.parentNode!==document.body) document.body.appendChild(bu); }
+    if(bu.parentNode!==document.body) document.body.appendChild(bu); }
   aidePlacer();
 }
 function aideBascule(){ const o=aideLire(); o.on=!o.on; if(o.on) o.fermes={}; aideEcrire(o); AIDE.vueCle=null; aideMaj();
