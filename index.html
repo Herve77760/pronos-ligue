@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.92";
+const APP_VERSION = "v8.557.93";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -29756,7 +29756,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "57d157f3626ecdd1b024007eb657c56f306ae24737e92ef80d61d365a38bd681";
+const RUSH_PAQUET_V2_SHA = "7b38d4769a1f316cdfadca27cd43c9735e73bd1e40c5aadfbaf38c62b0544260";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -30006,12 +30006,13 @@ function aideOk(){ return !!(AUTH && AUTH.id===ADMIN_ID); }
 function rushReelOk(){ return !!(AUTH && AUTH.id===ADMIN_ID); }   // ⟦RUSH-REEL-DIRECT⟧ 20/12 : option « rushreel » annoncée au paquet Rush (compte admin, test)
 function aideLire(){ if(AIDE.simu) return AIDE.simuEtat; try{ const o=JSON.parse(localStorage.getItem(AIDE_CLE)||"null");
   if(o && typeof o==="object") return { on:o.on!==false, bienvenue:o.bienvenue===true, fermes:(o.fermes && typeof o.fermes==="object") ? o.fermes : {},
-    choix:(o.choix==="rush" || o.choix==="ligue") ? o.choix : null, lance:o.lance===true, tutoLigues:o.tutoLigues===true, tutoRush:o.tutoRush===true }; }catch(e){}
+    choix:(o.choix==="rush" || o.choix==="ligue") ? o.choix : null, lance:o.lance===true, tutoLigues:o.tutoLigues===true, tutoRush:o.tutoRush===true,
+    vusRush:Array.isArray(o.vusRush) ? o.vusRush.filter(k=>typeof k==="string" && /^r[0-9]{1,2}[a-c]?$/.test(k)).slice(-40) : [] }; }catch(e){}
   return { on:true, bienvenue:false, fermes:{} }; }   // jamais vu = nouveau joueur : aide active d'office
 function aideEcrire(o){ if(AIDE.simu){ AIDE.simuEtat=o; return; } try{ const k=Object.keys(o.fermes||{}); if(k.length>40) k.slice(0,k.length-40).forEach(x=>delete o.fermes[x]);
   localStorage.setItem(AIDE_CLE, JSON.stringify(o)); }catch(e){} }
 (function(){ try{ const q=new URLSearchParams(location.search), a=q.get("aide"); if(a!=="nouveau" && a!=="on" && a!=="off" && a!=="simulation") return;
-  if(a==="simulation"){ AIDE.simu=true; AIDE.simuEtat={ on:true, bienvenue:false, fermes:{}, choix:null, lance:false }; }
+  if(a==="simulation"){ AIDE.simu=true; AIDE.simuEtat={ on:true, bienvenue:false, fermes:{}, choix:null, lance:false, vusRush:[], tutoRush:false }; }
   else if(a==="nouveau") localStorage.removeItem(AIDE_CLE); else { const o=aideLire(); o.on=(a==="on"); o.fermes={}; aideEcrire(o); }
   const u=new URL(location.href); u.searchParams.delete("aide"); history.replaceState(history.state, "", u.pathname+(u.search||"")+(u.hash||"")); }catch(e){} })();
 function aideQuand(ts){ if(!ts) return ""; const d=new Date(ts), now=new Date(), loc=lang==="en"?'en-GB':'fr-FR', hm=d.toLocaleTimeString(loc,{hour:'2-digit',minute:'2-digit'});
@@ -30049,6 +30050,7 @@ function aideTutoVu(q){ if(!aideOk()) return; const o=aideLire(); if(q==="ligues
 function aidePage(){
   if(S.view==="accueil"){ const r=document.getElementById("nvAccueil"); return r ? { racine:r, etape:aideEtape } : null; }
   if(S.view==="home" && !S.leagueId) return { racine:document.getElementById("app") || document.body, etape:aideEtapeLigues };
+  if(S.view==="rush" && typeof rushOngletActif==="function" && rushOngletActif()) return { rush:true, racine:null, etape:()=>null };   // ⟦MAESTRO-AIDE-RUSH⟧ bulles DANS le paquet
   return null; }
 // L'étape du moment : { cle, txt (HTML), cible (sélecteur dans #nvAccueil) | null, choix } ; null = données pas encore chargées.
 function aideEtape(){
@@ -30272,6 +30274,7 @@ function aideBadgeMaj(st){
 function aideMaj(){
   const st=aideLire(), pg=aidePage(), acc=pg ? pg.racine : null;
   aideBadgeMaj(st);
+  if(pg && pg.rush){ aideNettoyer(); if(aideOk()){ aideSimuRushMaj(); aideRushEnvoyer(); } return; }   // ⟦MAESTRO-AIDE-RUSH⟧ (même aide coupée : le paquet efface ses bulles)
   if(!aideOk() || !pg || !acc || !st.on){ aideNettoyer(); return; }
   const bienvenue=!st.bienvenue, e=pg.etape(); if(!e && !bienvenue){ aideNettoyer(); return; }
   AIDE.e=e; AIDE.racine=acc;
@@ -30316,7 +30319,340 @@ v2Accueil = function(){
     return aideV2AccueilOrigine.apply(this, arguments).replace('id="nvAccueil" data-v2="1">', '$&'+ban);
   } finally { myLeagues=sv[0]; homeTodo=sv[1]; NV.rush.resume=sv[2]; NV.rush.etat=sv[3]; if(NV.suivis) NV.suivis.d=sv[4]; }
 };
-function aideQuitterSimu(){ AIDE.simu=false; AIDE.simuEtat=null; AIDE.vueCle=null; aideNettoyer(); render(); }
+function aideQuitterSimu(){ AIDE.simu=false; AIDE.simuEtat=null; AIDE.vueCle=null; aideNettoyer();
+  if(RT.fenetre && RT.fenetre===AIDE.fenSimu){ const h=document.getElementById("rushHote"); if(h) h.innerHTML=""; RT.fenetre=null; RT.cadreSig=null; AIDE.rushSig=null; }   // ⟦MAESTRO-AIDE-RUSH⟧ plus rien du faux serveur
+  AIDE.fenSimu=null; if(typeof AFR!=="undefined") AFR.sc=null; const b=document.getElementById("aideSimuRush"); if(b) b.remove();
+  if(S.view==="rush" && typeof goAccueil==="function") goAccueil(); else render(); }
+/* ⟦MAESTRO-AIDE-RUSH⟧ 20/12 (Hervé : « tu peux tout coder jusqu'au bout pour que je puisse ensuite tout tester sur rush, donc avec peut
+   etre une simulation des differents cas de figure … fais au plus simple mais le plus réaliste possible ») — compte admin seul.
+   1. Le Maestro DANS Rush : le paquet (rush-proto/aide.js) pose bulles et doigts sur ses vrais boutons ; l'app lui annonce l'état
+      { canal, type:"aide", v:1, on, vus, tuto, bx } (pl_aide_v1.vusRush / tutoRush) et retient chaque étape vue (« aide_vu »).
+   2. Simulation (lien ?aide=simulation, puis « Découvrir Rush ») : le pont Rush répond depuis un FAUX serveur EN MÉMOIRE (afr*),
+      rien n'est envoyé ni enregistré ; bandeau 🧪 : cas de figure, « ⏩ Matchs joués », « 🌙 Lendemain », « Quitter ». */
+const AIDE_RCLE=/^r(1|2|3|4a|4b|4c|5|6|7|8|9|10|11|12|13|14)$/;
+function aideRushEnvoyer(force){
+  if(!aideOk() || !RT.fenetre || S.view!=="rush") return;
+  const st=aideLire(), b=document.getElementById("aideMaestro"), h=document.getElementById("rushHote");
+  let bx=40; if(b && h){ const rb=b.getBoundingClientRect(), rh=h.getBoundingClientRect(); if(rb.width>0) bx=Math.round(rb.left+rb.width/2-rh.left); }
+  const m={ canal:RUSH_TEST_CANAL, type:"aide", v:1, on:st.on!==false, vus:(Array.isArray(st.vusRush) ? st.vusRush : []).slice(-40), tuto:st.tutoRush===true, bx };
+  const sig=JSON.stringify(m);
+  if(!force && AIDE.rushFen===RT.fenetre && AIDE.rushSig===sig) return;
+  AIDE.rushFen=RT.fenetre; AIDE.rushSig=sig;
+  try{ RT.fenetre.postMessage(m, "*"); }catch(e){}   // origine opaque : "*", destinataire = NOTRE iframe
+}
+window.addEventListener("message", e=>{
+  try{
+    if(!aideOk() || !RT.fenetre || e.source!==RT.fenetre || e.origin!=="null") return;
+    const d=e.data; if(!d || typeof d!=="object" || Array.isArray(d) || d.canal!==RUSH_TEST_CANAL || d.v!==1) return;
+    if(d.type==="capacites" || d.type==="aide_demande"){ setTimeout(()=>aideRushEnvoyer(true), 0); return; }
+    if(d.type!=="aide_vu" || typeof d.cle!=="string" || !AIDE_RCLE.test(d.cle)) return;
+    const o=aideLire(), L=Array.isArray(o.vusRush) ? o.vusRush.slice() : [];
+    if(L.indexOf(d.cle)<0){ L.push(d.cle); o.vusRush=L.slice(-40); aideEcrire(o); }
+    aideRushEnvoyer();
+  }catch(x){}
+});
+// Le tuto est global (openTuto2) : ouvert d'où que ce soit, il compte comme vu pour Rush (bulle d'accueil sans « 🎓 Tutoriel »).
+const aideTuto2Origine=openTuto2;
+openTuto2=function(){ try{ if(aideOk()){ const o=aideLire(); if(o.tutoRush!==true){ o.tutoRush=true; aideEcrire(o); } } }catch(e){} return aideTuto2Origine.apply(this, arguments); };
+
+/* ── Simulation Rush : faux serveur en mémoire (mêmes formes de réponse que les RPC joueur, cf. tools/lib/faux_rush_v6.py) ── */
+const AFR={ sc:null, n:0, car:null, R:[], eng:[], comb:{}, aff:[], jour:0, nf:0, focus:null };
+const afrIso=ms=>new Date(ms).toISOString();
+function afrId(){ AFR.n++; return "00000000-0000-4000-8000-"+String(AFR.n).padStart(12,"0"); }
+const AFR_G={7:[null,14],6:[11,16],5:[12,17],4:[13,18],3:[14,19],2:[15,20],1:[19,26]};
+function afrDiv(d){ const g=AFR_G[d]; return { id:d, nom:d===1?"Élite":"Division "+d, nom_en:d===1?"Elite":"Division "+d, elite:d===1, entree:d===7, maintien:g[0], montee:d===1?null:g[1], titre:d===1?g[1]:null }; }
+const AFR_B=["assurance","double","tout","parachute","miroir"];
+const AFR_IA={ ia:true, pseudo:"Joueur IA", pseudo_en:"AI player", avatar:"avimg:7", tag:"IA", tag_en:"AI" };
+function afrSaison(num, div){ const b={}; AFR_B.forEach(k=>b[k]="disponible");
+  return { id:afrId(), numero:num, division:div, capital:100, points:0, duels:0, neutralises:0, recaps:0, catalogue:"gratuit", titre:false, titre_division:false, debut:afrIso(Date.now()), bonus:b }; }
+function afrCar(){ return { division:7, meilleure:7, titres_elite:0, titres_division:0, saisons_terminees:0, saison:afrSaison(1,7), historique:[], titres:[] }; }
+function afrMatch(m, ko, statut){ return { id:afrId(), sport:m[0], competition:m[1], competition_cle:m[2], domicile:m[3], exterieur:m[4], coup_envoi_prevu:afrIso(ko), heure_limite:afrIso(ko),
+  cotes:m[6]==null ? { oh:m[5], oa:m[7] } : { oh:m[5], od:m[6], oa:m[7] }, statut:statut||"ouverte", resultat:null, score:null }; }
+const AFR_JOUR=[
+  [["foot","Ligue 1","soccer_france_ligue_one","Marseille","Lyon",2.05,3.5,3.4,2.5],["foot","Premier League","soccer_epl","Arsenal","Chelsea",1.85,3.7,4.1,3.5],
+   ["foot","LaLiga","soccer_spain_la_liga","Real Madrid","Sevilla",1.45,4.6,6.5,5],["basket","NBA","basketball_nba","Los Angeles Lakers","Boston Celtics",2.3,null,1.62,8],
+   ["foot","Serie A","soccer_italy_serie_a","Inter","Napoli",2.2,3.3,3.3,20],["foot","Bundesliga","soccer_germany_bundesliga","Dortmund","RB Leipzig",2.1,3.6,3.2,22]],
+  [["foot","Ligue 1","soccer_france_ligue_one","Lille","Monaco",2.4,3.3,2.9,3],["foot","Premier League","soccer_epl","Liverpool","Tottenham",1.6,4.3,5,4],
+   ["foot","LaLiga","soccer_spain_la_liga","Barcelona","Villarreal",1.5,4.5,6,6],["foot","Serie A","soccer_italy_serie_a","Juventus","AC Milan",2.25,3.2,3.3,6.5],
+   ["basket","NBA","basketball_nba","Golden State Warriors","Denver Nuggets",2.05,null,1.78,9],["foot","Ligue 1","soccer_france_ligue_one","Rennes","Nice",2.3,3.4,3,21]]];
+function afrMatchsDuJour(){ const now=Date.now(), q=h=>Math.ceil((now+h*3600000)/900000)*900000; return AFR_JOUR[AFR.jour%2].map(m=>afrMatch(m, q(m[8]))); }
+function afrR(id){ return AFR.R.find(r=>r.id===id) || null; }
+function afrCote(r, sel){ const c=r.cotes; return sel==="1" ? c.oh : sel==="2" ? c.oa : c.od; }
+function afrProf(c){ return { division:c.division, meilleure:c.meilleure, titres_elite:c.titres_elite, titres_division:c.titres_division, saisons_terminees:c.saisons_terminees }; }
+function afrBonusL(s){ return Object.keys(s.bonus).sort().map(b=>({ bonus:b, etat:s.bonus[b] })); }
+function afrOuverts(mode){ return AFR.eng.filter(e=>e.mode===mode && (e.etat==="engage" || e.etat==="verrouille")); }
+function afrADec(mode){ return AFR.eng.filter(e=>e.mode===mode && e.etat==="resolu" && !e.decouvert); }
+function afrStatut(s){
+  const dv=afrDiv(s.division), r=10-s.duels, P=s.points, pmr=3*r+(r>=1?3:0), o=dv.montee!=null ? dv.montee : dv.titre;
+  const oe=P>=o ? "garanti" : P+pmr>=o ? "accessible" : "impossible";
+  const me=dv.maintien==null || P-r>=dv.maintien ? "garanti" : P+pmr<dv.maintien ? "impossible" : "a_obtenir", B=Math.max(0,o-P);
+  const maestro=oe==="garanti" ? "victorieux" : oe==="accessible" ? (20*B>=13*pmr ? "tendu" : 2*B>=pmr ? "determine" : 20*B>=7*pmr ? "vigilant" : "confiant") : me==="garanti" ? "decu_soulage" : me==="impossible" ? "depite" : "combatif";
+  return { division:dv, n:s.duels, r, P, capital:s.capital, pmr,
+    objectif:{ type:dv.elite?"titre":"montee", seuil:o, etat:oe, manque:Math.max(0,o-P), vigilance:maestro!=="confiant" && maestro!=="victorieux" && oe==="accessible", tout_ou_rien:false },
+    maintien:{ seuil:dv.maintien, etat:me, sans_descente:dv.maintien==null, manque:dv.maintien==null?0:Math.max(0,dv.maintien-P), recaps_possibles:0, points_assurance:null, menace_recap:false, duels_sans_recap:null, tout_ou_rien:false },
+    super_finale:s.duels===9, points_max_prochain_duel:s.duels===9?6:3, titre_division:{ acquis:s.titre_division, possible:oe!=="impossible" },
+    maestro, terminee:false, issue:null, titre:s.titre, cloture_anticipee:false, motif_fin:null };
+}
+function afrJourUtilises(){ const k={}; AFR.eng.forEach(e=>{ if(e.mode==="reel" && e.jour===AFR.jour && !e.sf && ["engage","verrouille","resolu"].indexOf(e.etat)>=0) k[e.combine||e.id]=1; }); return Object.keys(k).length; }
+function afrDroitsReel(){
+  const s=AFR.car.reel.saison, sf=s.duels===9, uj=afrJourUtilises(), now=new Date(), demain=new Date(now.getFullYear(), now.getMonth(), now.getDate()+1).getTime();
+  const peut=sf || uj<1, raison=sf ? "super_finale" : uj>=1 ? "quota_jour" : "quota_disponible";
+  const q={ actif:true, jour:{ max:1, utilises:uj, restants:Math.max(0,1-uj) }, semaine:{ max:7, utilises:uj, restants:Math.max(0,7-uj) }, super_finale:sf, fuseau:"Europe/Paris",
+    jour_local:afrIso(Date.now()).slice(0,10), semaine_debut:afrIso(Date.now()).slice(0,10), remise_jour:afrIso(demain), remise_semaine:afrIso(demain+6*86400000), prochain_duel:peut ? null : afrIso(demain) };
+  return { peut_jouer:peut, raison, ia_secours_gratuite:true, illimite:false, option:"rushillimite", quota:q };
+}
+function afrCombEtat(){
+  const s=AFR.car.reel.saison, n=afrOuverts("reel").length, gu=Object.values(AFR.comb).some(c=>c.saison===s.id);
+  const base={ autorise:true, illimite:false, gratuit_utilise:gu, ouverts:n, fenetre_h:24 };
+  if(s.duels===9) return Object.assign(base, { limite:0, code:"combine_super_finale", brut:0 });
+  if(gu) return Object.assign(base, { limite:0, code:"combine_gratuit_utilise", brut:0 });
+  if(n>0) return Object.assign(base, { limite:0, code:"combine_duel_en_cours", brut:0 });
+  const dv=afrDiv(s.division), o=dv.montee!=null ? dv.montee : dv.titre, l=Math.min(3, Math.ceil(Math.max(0,o-s.points)/3), Math.max(0, 9-s.duels));
+  return Object.assign(base, { limite:l>=2?l:0, code:l>=2?null:"combine_limite", brut:l });
+}
+function afrCombInfo(e){
+  const cb=e.combine && AFR.comb[e.combine]; if(!cb) return null;
+  const L=AFR.eng.filter(x=>x.combine===e.combine && x.etat!=="annule").sort((a,b)=>afrR(a.rid).coup_envoi_prevu<afrR(b.rid).coup_envoi_prevu?-1:1);
+  return { id:e.combine, n:L.length, mise:cb.mise, cote:cb.cote, bonus:cb.bonus, cote_finale:cb.etat==="gagne"?cb.cote:null, etat:cb.etat, net:cb.net, bonus_pts:null, part:cb.etat==="gagne"?L.length:null,
+    jambes:L.map(x=>{ const r=afrR(x.rid); return { moi:x.id===e.id, sel:x.sel, cote:x.cote, part:null, statut:x.etat==="resolu"?"bon":"a_jouer", engagement:x.id, rencontre:x.rid,
+      sport:r.sport, competition:r.competition, domicile:r.domicile, exterieur:r.exterieur, coup_envoi_prevu:r.coup_envoi_prevu }; }) };
+}
+function afrRencontreVue(r, masque, mode){ return { id:r.id, sport:r.sport, competition:r.competition, domicile:r.domicile, exterieur:r.exterieur, coup_envoi_prevu:r.coup_envoi_prevu, heure_limite:r.heure_limite, cotes:r.cotes,
+  statut:masque?"terminee":r.statut, resultat:masque?null:r.resultat, score:null, score_final:(masque || r.statut!=="resolue" || mode!=="reel") ? null : r.score }; }
+function afrEtat(mode, focus){
+  const car=AFR.car[mode], ad=afrADec(mode), u=ad[0]||null, nb=ad.length; let masque=!!u, suivant=null, s, prof, bonus, e, bilan;
+  if(masque){ s=u.vue.saison; prof=u.vue.profil; bonus=u.vue.bonus; e=u; bilan=u.vue.bilan; }
+  else { s=car.saison; prof=afrProf(car); bonus=afrBonusL(s);
+    const ouv=afrOuverts(mode).sort((a,b)=>(a.id===AFR.focus?-1:0)-(b.id===AFR.focus?-1:0) || (afrR(a.rid).coup_envoi_prevu<afrR(b.rid).coup_envoi_prevu?-1:1));
+    e=ouv[0]||null; if(!e){ const fins=AFR.eng.filter(x=>x.mode===mode && x.etat==="resolu"); e=fins[fins.length-1]||null; }
+    bilan=car.historique.length ? car.historique[car.historique.length-1] : null; }
+  const f=focus ? AFR.eng.find(x=>x.id===focus && x.mode===mode && x.etat==="resolu" && x.decouvert) : null;
+  if(f && (!masque || f!==u)){ if(masque) suivant={ type:"resultat", engagement:u.id, rencontre:u.rid, mode, a:u.resolu_at, nombre:nb }; e=f; masque=false; }
+  const st=afrStatut(s), sf=st.super_finale, div=afrDiv(s.division);
+  let eng=null, duel=null;
+  if(e){ const r=afrR(e.rid);
+    eng={ id:e.id, etat:masque?"a_decouvrir":e.etat, motif:null, sel:e.sel, sel2:e.sel2, mise:e.mise, cote:e.cote, bonus:e.bonus, super_finale:!!e.sf, combine:masque?null:afrCombInfo(e), rencontre:afrRencontreVue(r, masque, mode) };
+    if(e.duel){ const live=e.etat==="verrouille" || masque, a=Object.assign({}, AFR_IA);
+      a.pari=(e.etat==="resolu" && !masque) ? Object.assign({}, e.duel.pari) : null;
+      duel={ forme:"paire", contre_ia:true, adversaire:a, super_finale:!!e.sf, duel_live:{ mode:"droits_classiques", droit:false, vue:"rien", masque:live },
+        resultat:(masque || e.etat!=="resolu") ? null : Object.assign({}, e.resultat, { decouvert_at:afrIso(Date.now()) }) }; } }
+  const droits=mode==="fictif" ? { peut_jouer:true, raison:"fictif_libre", droit_joueur_ia:false, illimite:true, prochaine_saison_exige_droit:false } : afrDroitsReel();
+  const duels=AFR.eng.filter(x=>x.mode===mode && x.saison===s.id && x.etat==="resolu" && x.decouvert).map(x=>({ id:x.id, numero:x.numero, etat:"resolu", sel:x.sel, sel2:x.sel2, mise:x.mise, cote:x.cote,
+    bonus:x.bonus, super_finale:!!x.sf, rencontre:afrRencontreVue(afrR(x.rid), false, mode), adversaire:Object.assign({}, AFR_IA, { pari:x.duel.pari }), resultat:x.resultat }));
+  const out={ ok:true, serveur:afrIso(Date.now()), mode, a_decouvrir:masque ? { type:"resultat", engagement:u.id, rencontre:u.rid, mode, a:u.resolu_at, nombre:nb } : suivant,
+    saison_duels:duels, peut_parier:afrOuverts(mode).length===0 && !ad.length && droits.peut_jouer!==false,
+    profil:{ pseudo:(AUTH&&AUTH.name)||"Moi", division:prof.division, meilleure_division:prof.meilleure, titres_elite:prof.titres_elite, titres_division:prof.titres_division, saisons_terminees:prof.saisons_terminees },
+    division:div, saison:{ id:s.id, numero:s.numero, capital:s.capital, points:s.points, duels:s.duels, duels_restants:10-s.duels, neutralises:s.neutralises, recaps:s.recaps, catalogue:s.catalogue,
+      titre:s.titre, titre_division:s.titre_division, debut:s.debut, bonus },
+    objectifs:{ objectif:div.elite?"titre":"montee", seuil:st.objectif.seuil, manque:st.objectif.manque, maintien:div.maintien, manque_maintien:st.maintien.manque },
+    statut:st, maestro:st.maestro,
+    prochain_duel:{ numero:s.duels+1, super_finale:sf, multiplicateur:sf?2:1, points_max:st.points_max_prochain_duel, plafond_mise:sf?1:0.5, plafond_mise_invest:sf?1:0.7, invest_sans_effet:sf, recap_possible:!sf, bareme:"2+1" },
+    droits, engagement:eng, duel, dernier_bilan:bilan };
+  if(mode==="reel"){ const L=afrOuverts("reel"), n=L.length;
+    out.multi={ actif:false, ouvert_a_tous:true, max:3, limite:1, ouverts:n, mises_engagees:L.reduce((a,x)=>a+x.mise,0), code:ad.length ? "resultat_non_decouvert" : n ? "duel_en_cours" : null, combine:afrCombEtat() };
+    out.engagements_ouverts=L.map(x=>({ id:x.id, etat:x.etat, sel:x.sel, sel2:x.sel2, mise:x.mise, cote:x.cote, bonus:x.bonus, combine:afrCombInfo(x),
+      rencontre:(r=>({ id:r.id, sport:r.sport, competition:r.competition, domicile:r.domicile, exterieur:r.exterieur, coup_envoi_prevu:r.coup_envoi_prevu, heure_limite:r.heure_limite, statut:r.statut }))(afrR(x.rid)) })); }
+  return out;
+}
+function afrControle(mode, r, a){
+  const s=AFR.car[mode].saison, sel=a.p_sel, mise=a.p_mise, b=a.p_bonus;
+  if(sel!=="1" && sel!=="2" && !(sel==="N" && r.cotes.od!=null)) return "prono_invalide";
+  if(typeof mise!=="number" || mise<1) return "mise_min";
+  const taux=s.duels===9 ? 1 : b==="invest" ? 0.7 : 0.5;
+  if(mise>Math.floor(s.capital*taux*100)/100) return "plafond_mise";
+  if(b!=null){ const et=s.bonus[b]; if(et==null) return "bonus_hors_catalogue"; if(et!=="disponible") return "bonus_indisponible"; }
+  return null;
+}
+function afrEngager(mode, r, a, extra){
+  const s=AFR.car[mode].saison;
+  const e=Object.assign({ id:afrId(), mode, rid:r.id, sel:a.p_sel, sel2:a.p_bonus==="chance" ? a.p_sel2||null : null, mise:+a.p_mise, cote:afrCote(r, a.p_sel), bonus:a.p_bonus||null,
+    etat:"engage", decouvert:false, duel:null, sf:s.duels===9, jour:AFR.jour, saison:s.id, combine:null, engage_at:afrIso(Date.now()) }, extra||{});
+  if(e.bonus) s.bonus[e.bonus]="engage";
+  AFR.eng.push(e); return e;
+}
+function afrNet(sel, mise, cote, res){ return sel===res ? Math.round(mise*(cote-1)*100)/100 : Math.round(-mise*100)/100; }
+function afrRegler(e){
+  const car=AFR.car[e.mode], s=car.saison, r=afrR(e.rid), res=r.resultat, ap=e.duel.pari;
+  const vue={ saison:JSON.parse(JSON.stringify(s)), profil:afrProf(car), bonus:afrBonusL(s), bilan:car.historique.length ? car.historique[car.historique.length-1] : null };
+  let nP, nR=afrNet(ap.sel, ap.mise, ap.cote, res);
+  const cb=e.combine && AFR.comb[e.combine];
+  if(cb){ const n=AFR.eng.filter(x=>x.combine===e.combine && x.etat!=="annule").length; nP=Math.round(cb.mise*(cb.cote-1)/n*100)/100; cb.etat="gagne"; cb.net=Math.round(cb.mise*(cb.cote-1)*100)/100; }
+  else { nP=afrNet(e.sel, e.mise, e.cote, res);
+    if(e.bonus==="double" && nP>0) nP*=2; else if(e.bonus==="tout") nP*=nP>0 ? 3 : 2; else if(e.bonus==="assurance" && nP<0) nP/=2; else if(e.bonus==="parachute" && nP<0) nP*=0.7;
+    else if(e.bonus==="miroir"){ const x=nP; nP=nR; nR=x; }
+    nP=Math.round(nP*100)/100; }
+  const issue=nP>nR ? "V" : nP<nR ? "D" : "N", mult=e.sf ? 2 : 1, pd=(nP>0 ? 2+(nP>nR ? 1 : 0) : 0)*mult;
+  const capAv=s.capital; let cap=Math.max(0, Math.round((capAv+nP)*100)/100); const recap=cap<30 && s.duels<9, pen=recap?1:0; if(recap) cap=40;
+  s.capital=cap; s.points+=pd-pen; s.duels+=1; s.recaps+=pen; if(e.bonus) s.bonus[e.bonus]="consomme";
+  const dv=afrDiv(s.division); let close=null;
+  if(dv.montee!=null && s.points>=dv.montee) close="montee"; else if(s.duels>=10) close=(dv.maintien==null || s.points>=dv.maintien) ? "maintien" : "descente";
+  const x={ issue, points_duel:pd, penalite_recap:pen, points:pd-pen, net:nP, net_reference:nR, echange_miroir:e.bonus==="miroir", credit_sangsue:0, capital_avant:capAv, capital_apres:cap,
+    plancher_applique:false, recapitalisation:recap, recap_evitee:false, titre_obtenu:false, titre_division:close==="montee" && s.duels<10, super_finale:mult>1, multiplicateur:mult, bareme:"2+1",
+    saison_close:close!=null, issue_saison:close, motif_saison:close==="montee" ? "montee_garantie" : close };
+  e.numero=s.duels;
+  if(close){ const nouv=close==="montee" ? s.division-1 : close==="descente" ? s.division+1 : s.division;
+    const h={ saison:s.id, numero:s.numero, division:s.division, statut:"terminee", issue:close, points:s.points, capital_final:cap, duels:s.duels, neutralises:0, recaps:s.recaps, titre:false,
+      titre_division:x.titre_division, cloture_anticipee:s.duels<10, motif:x.motif_saison, maestro:close==="montee" ? "victorieux" : close==="descente" ? "depite" : "decu_soulage", debut:s.debut, fin:afrIso(Date.now()) };
+    car.historique.push(h); car.saisons_terminees+=1; car.division=nouv; car.meilleure=Math.min(car.meilleure, nouv);
+    if(x.titre_division){ car.titres_division+=1; car.titres.push({ type:"champion_division", mois:null, saison:s.id, division:s.division, at:afrIso(Date.now()) }); }
+    x.bilan=h; car.saison=afrSaison(s.numero+1, nouv); }
+  e.etat="resolu"; e.vue=vue; e.resultat=x; e.resolu_at=afrIso(Date.now());
+}
+// Fin des matchs : le coup d'envoi verrouille, l'adversaire est attribué, le prono du joueur passe (l'adversaire avait joué l'autre issue)
+function afrJouerMatchs(){
+  const L=afrOuverts("reel"); if(!L.length) return 0;
+  L.forEach(e=>{ const r=afrR(e.rid), opp=e.sel==="1" ? "2" : "1";
+    r.statut="resolue"; r.resultat=e.sel; r.score=r.sport==="basket" ? (e.sel==="1" ? { hs:112, as:104 } : { hs:101, as:109 }) : e.sel==="N" ? { hs:1, as:1 } : e.sel==="1" ? { hs:2, as:1 } : { hs:0, as:2 };
+    e.etat="verrouille"; e.duel={ pari:{ sel:opp, sel2:null, mise:15, cote:afrCote(r, opp), bonus:null } }; });
+  L.forEach(afrRegler); return L.length;
+}
+// Duels déjà joués (cas « Super Finale ») : V = prono bon et meilleur gain, P = prono bon mais l'adversaire gagne plus, L = prono raté
+const AFR_PASSE=[["Paris SG","Lens"],["Manchester City","Aston Villa"],["Atlético Madrid","Valencia"],["Bayern Munich","Freiburg"],["Roma","Lazio"],["Nantes","Strasbourg"],["Newcastle","Brighton"],["Benfica","Porto"],["Ajax","PSV"]];
+function afrPasse(motif){
+  const t0=Date.now()-motif.length*86400000;
+  motif.split("").forEach((k,i)=>{ const p=AFR_PASSE[i%AFR_PASSE.length], r=afrMatch(["foot","Ligue 1","soccer_france_ligue_one",p[0],p[1],1.85,3.6,4.2], t0+i*86400000, "resolue");
+    AFR.R.push(r); const e=afrEngager("reel", r, { p_sel:"1", p_mise:10 }, { jour:-100+i });
+    r.resultat=k==="L" ? "2" : "1"; r.score=k==="L" ? { hs:0, as:1 } : { hs:2, as:0 };
+    e.etat="verrouille"; e.duel={ pari:k==="V" ? { sel:"2", sel2:null, mise:15, cote:4.2, bonus:null } : k==="P" ? { sel:"1", sel2:null, mise:25, cote:1.85, bonus:null } : { sel:"2", sel2:null, mise:5, cote:4.2, bonus:null } };
+    afrRegler(e); e.decouvert=true; });
+}
+function afrScenario(sc){
+  Object.assign(AFR, { sc, n:0, eng:[], comb:{}, aff:[], jour:0, nf:0, focus:null });
+  AFR.car={ reel:afrCar(), fictif:afrCar() }; AFR.R=[];
+  if(sc==="finale"){ afrPasse("VLVLPLVLL"); AFR.jour=1; }
+  AFR.R=AFR.R.concat(afrMatchsDuJour());
+}
+function afrLendemain(){ AFR.jour+=1; const garde=new Set(afrOuverts("reel").map(e=>e.rid));
+  AFR.R=AFR.R.filter(r=>r.statut!=="ouverte" || garde.has(r.id)).concat(afrMatchsDuJour()); }
+const AFR_FICTIF=[["Les Aigles","Les Loups"],["FC Tonnerre","Racing Étoile"],["Olympique Azur","Sporting Nord"],["Dragons","Titans"],["Comètes","Panthères"]];
+function afrFictif(a){
+  const car=AFR.car.fictif;
+  if(a.action==="affiches"){
+    if(!AFR.aff.length) AFR.aff=AFR_FICTIF.map((p,i)=>i<4 ? { id:afrId(), sport:"foot", competition:"Ligue fictive", competition_en:"Fictional league", domicile:p[0], exterieur:p[1], cotes:{ oh:1.7+i/5, od:3.4, oa:4.4-i/5 } }
+      : { id:afrId(), sport:"basket", competition:"Basket fictif", competition_en:"Fictional basketball", domicile:p[0], exterieur:p[1], cotes:{ oh:1.6, oa:2.3 } });
+    return afrAffiches();
+  }
+  if(a.action!=="jouer") return { ok:false, code:"requete" };
+  const aff=AFR.aff.find(x=>x.id===a.affiche); if(!aff) return { ok:false, code:"affiche_inconnue" };
+  const r=Object.assign({}, aff, { statut:"ouverte", coup_envoi_prevu:afrIso(Date.now()), heure_limite:afrIso(Date.now()) });
+  const c=afrControle("fictif", r, { p_sel:a.sel, p_mise:a.mise, p_bonus:a.bonus, p_sel2:a.sel2 }); if(c) return { ok:false, code:c };
+  AFR.nf+=1; const res=AFR.nf%3===0 ? (a.sel==="1" ? "2" : "1") : a.sel, opp=a.sel==="1" ? "2" : "1", score=res==="N" ? { domicile:1, exterieur:1 } : res==="1" ? { domicile:2, exterieur:0 } : { domicile:0, exterieur:2 };
+  const R=Object.assign(r, { statut:"resolue", resultat:res, score }); AFR.R.push(R);
+  const e=afrEngager("fictif", R, { p_sel:a.sel, p_mise:a.mise, p_bonus:a.bonus, p_sel2:a.sel2 });
+  e.duel={ pari:{ sel:opp, sel2:null, mise:10, cote:afrCote(R, opp), bonus:null } }; e.etat="verrouille"; afrRegler(e); e.decouvert=true; AFR.aff=[];
+  const x=e.resultat, d={}; Object.keys(x).forEach(k=>{ if(k!=="bilan") d[k]=x[k]; });
+  return { ok:true, code:"resolue", mode:"fictif", serveur:afrIso(Date.now()), affiche:Object.assign({}, aff, { mode:"fictif", adversaire:AFR_IA }), resultat:res, score,
+    pari:{ sel:e.sel, sel2:e.sel2, mise:e.mise, bonus:e.bonus, cote:e.cote }, adversaire:Object.assign({}, AFR_IA, { pari:e.duel.pari }), duel:d, empreinte_engagement:"e".repeat(64), affiches_a_renouveler:true };
+}
+function afrAffiches(){ return { ok:true, serveur:afrIso(Date.now()), mode:"fictif", joueur:(AUTH&&AUTH.id)||"", affiches:AFR.aff.map(x=>Object.assign({}, x, { mode:"fictif", statut:"ia", adversaire:AFR_IA })),
+  a_generer:!AFR.aff.length, duel_en_cours:false, droits:afrEtat("fictif").droits }; }
+function afrDefi(){
+  const n=AFR.eng.filter(e=>e.mode==="reel" && e.etat==="resolu" && e.decouvert && e.jour>=0).length, g=AFR.eng.filter(e=>e.mode==="reel" && e.etat==="resolu" && e.decouvert && e.jour>=0 && e.resultat.issue==="V").length;
+  const D=[{ code:"sim_jouer", titre:"Échauffement", niveau:"facile", texte:"Joue 2 duels Rush Réel cette semaine.", cible:2, progres:Math.min(2,n) },
+    { code:"sim_gagner", titre:"Sur ta lancée", niveau:"moyen", texte:"Remporte 2 duels Rush Réel cette semaine.", cible:2, progres:Math.min(2,g) },
+    { code:"sim_cote", titre:"Coup de poker", niveau:"difficile", texte:"Remporte un duel sur une cote de 3 ou plus.", cible:1, progres:0 }];
+  D.forEach(f=>{ f.reussi=f.progres>=f.cible; });
+  return { ok:true, actif:true, defis:D, regularite:{ actuelle:n?1:0, record:n?1:0 }, suivis:[], suivis_n:0 };
+}
+function afrAppel(fn, a){
+  if(!AFR.sc) afrScenario("debut");
+  const s=AFR.car.reel.saison;
+  switch(fn){
+    case "rush_etat_joueur": return (a.p_mode==="reel" || a.p_mode==="fictif") ? afrEtat(a.p_mode) : { ok:false, code:"mode_inconnu" };
+    case "rush_etat_focus": AFR.focus=a.p_engagement||null; return afrEtat("reel");
+    case "rush_statut_rencontres": return { ok:true, serveur:afrIso(Date.now()), a_decouvrir:afrADec("reel").length>0,
+      rencontres:AFR.R.filter(r=>r.statut==="ouverte").map((r,i)=>({ id:r.id, sport:r.sport, competition:r.competition, competition_cle:r.competition_cle, domicile:r.domicile, exterieur:r.exterieur,
+        coup_envoi_prevu:r.coup_envoi_prevu, heure_limite:r.heure_limite, cotes:r.cotes, statut:i===1 ? "humain" : "ia", moi:afrOuverts("reel").some(e=>e.rid===r.id) })) };
+    case "rush_valider": { const r=afrR(a.p_rencontre); if(!r) return { ok:false, code:"rencontre_inconnue" }; if(r.statut!=="ouverte") return { ok:false, code:"rencontre_fermee" };
+      if(afrADec("reel").length) return { ok:false, code:"resultat_non_decouvert" };
+      if(afrOuverts("reel").length) return { ok:false, code:afrOuverts("reel").some(e=>e.rid===r.id) ? "deja_engage" : "duel_en_cours" };
+      const c=afrControle("reel", r, a); if(c) return { ok:false, code:c };
+      const q=afrDroitsReel(); if(q.peut_jouer===false) return { ok:false, code:q.raison };
+      const e=afrEngager("reel", r, a); return { ok:true, engagement:e.id, serveur:afrIso(Date.now()), heure_limite:r.heure_limite }; }
+    case "rush_valider_combine": { const et=afrCombEtat(), J=Array.isArray(a.p_jambes) ? a.p_jambes : [];
+      if(!(J.length>=2 && J.length<=3)) return { ok:false, code:"combine_nombre" }; if(J.length>et.limite) return { ok:false, code:et.code||"combine_limite" };
+      const q=afrDroitsReel(); if(q.peut_jouer===false) return { ok:false, code:q.raison };
+      const R=J.map(j=>afrR(j.rencontre)); if(R.some(r=>!r)) return { ok:false, code:"rencontre_inconnue" }; if(R.some(r=>r.statut!=="ouverte")) return { ok:false, code:"rencontre_fermee" };
+      const mise=+a.p_mise; if(!(mise>=1) || mise>Math.floor(s.capital*0.5*100)/100) return { ok:false, code:"plafond_mise" };
+      let k=1; R.forEach((r,i)=>{ k*=afrCote(r, J[i].sel); });
+      const cid=afrId(); AFR.comb[cid]={ mise, cote:Math.round(k*100)/100, etat:"en_cours", bonus:a.p_bonus||null, net:null, saison:s.id };
+      const ids=R.map((r,i)=>afrEngager("reel", r, { p_sel:J[i].sel, p_mise:mise }, { combine:cid }).id);
+      if(a.p_bonus) s.bonus[a.p_bonus]="engage";
+      return { ok:true, combine:cid, cote:Math.round(k*100)/100, engagements:ids, serveur:afrIso(Date.now()) }; }
+    case "rush_modifier": { const e=afrOuverts("reel").find(x=>x.rid===a.p_rencontre && !x.combine); if(!e) return { ok:false, code:"aucun_engagement" };
+      if(e.etat==="verrouille") return { ok:false, code:"engagement_verrouille" };
+      const r=afrR(e.rid), ancien=e.bonus; if(ancien) s.bonus[ancien]="disponible";
+      const c=afrControle("reel", r, a); if(c){ if(ancien) s.bonus[ancien]="engage"; return { ok:false, code:c }; }
+      Object.assign(e, { sel:a.p_sel, sel2:a.p_bonus==="chance" ? a.p_sel2||null : null, mise:+a.p_mise, cote:afrCote(r, a.p_sel), bonus:a.p_bonus||null }); if(e.bonus) s.bonus[e.bonus]="engage";
+      return { ok:true, engagement:e.id, serveur:afrIso(Date.now()) }; }
+    case "rush_annuler": { const e=afrOuverts("reel").find(x=>x.rid===a.p_rencontre && !x.combine); if(!e) return { ok:false, code:"aucun_engagement" };
+      e.etat="annule"; if(e.bonus) s.bonus[e.bonus]="disponible"; return { ok:true, serveur:afrIso(Date.now()) }; }
+    case "rush_changer_rencontre": { const e=afrOuverts("reel").find(x=>x.rid===a.p_de && !x.combine), r=afrR(a.p_vers); if(!e) return { ok:false, code:"aucun_engagement" };
+      if(!r || r.statut!=="ouverte") return { ok:false, code:"destination_fermee" };
+      e.etat="annule"; if(e.bonus) s.bonus[e.bonus]="disponible";
+      const c=afrControle("reel", r, a); if(c){ e.etat="engage"; if(e.bonus) s.bonus[e.bonus]="engage"; return { ok:false, code:c }; }
+      const n=afrEngager("reel", r, a, { jour:e.jour }); return { ok:true, engagement:n.id, serveur:afrIso(Date.now()), heure_limite:r.heure_limite }; }
+    case "rush_marquer_decouvert": { const mode=a.p_mode; if(mode!=="reel" && mode!=="fictif") return { ok:false, code:"mode_inconnu" };
+      let e=AFR.eng.find(x=>x.mode===mode && x.etat==="resolu" && !x.decouvert && (!a.p_rencontre || x.rid===a.p_rencontre)), code="decouvert";
+      if(e) e.decouvert=true; else { code="deja_decouvert"; const f=AFR.eng.filter(x=>x.mode===mode && x.etat==="resolu" && (!a.p_rencontre || x.rid===a.p_rencontre)); e=f[f.length-1]||null; }
+      return { ok:true, code, mode, engagement:e ? e.id : null, bilan:e && e.resultat.saison_close ? e.resultat.bilan : null, etat:afrEtat(mode, e ? e.id : null) }; }
+    case "rush_historique": { const car=AFR.car[a.p_mode==="fictif" ? "fictif" : "reel"], cachees=new Set(afrADec(a.p_mode).filter(e=>e.resultat.saison_close).map(e=>e.resultat.bilan.saison));
+      return { ok:true, serveur:afrIso(Date.now()), mode:a.p_mode, saisons:car.historique.slice().reverse().filter(h=>!cachees.has(h.saison)), titres:car.titres.slice() }; }
+    case "rush_palmares": return { ok:true, serveur:afrIso(Date.now()), mode:a.p_mode, mois_figes:[], dernier_mois_fige:null, historique:{ taille:a.p_top||3, points:[], capital:[] } };
+    case "rush_resume_carriere": { const m=a.p_mode; if(m!=="reel" && m!=="fictif") return { ok:false, code:"mode_inconnu" };
+      const u=afrADec(m)[0], sv=u ? u.vue.saison : AFR.car[m].saison;
+      return { ok:true, mode:m, carriere:true, serveur:afrIso(Date.now()), division:{ id:sv.division }, saison:{ numero:sv.numero, duels:sv.duels }, engagement:!u && afrOuverts(m).length>0, a_decouvrir:!!u }; }
+    case "rush_scores_direct": return { ok:true, droit:false };
+    case "rush_fictif_affiches": return afrAffiches();
+    case "rush-fictif": return afrFictif(a);
+    case "rush_social": { const k=a.p_action;
+      if(k==="semaine") return { ok:true, lignes:[] };
+      if(k==="prefs") return { ok:true, rivaux:true, bilan:true };
+      if(k==="badges") return { ok:true, badges:{} };
+      if(k==="fiche") return { ok:false, code:"indisponible" };
+      return { ok:true, joueurs:[] }; }
+    case "rush_defi": return afrDefi();
+    case "rush_badges_de": return { ok:true, badges:[] };
+    case "rush_defis_directs": case "rush_a_ramener": return { ok:true, actif:false };
+    default: return { ok:false, code:fn.indexOf("chambrage")===0 ? "indisponible" : "reessayer" };
+  }
+}
+const aideRsvOrigine=rsvAppeler;
+rsvAppeler=async function(fn, args){
+  if(AIDE.simu && aideOk()){ try{ return { ok:true, data:JSON.parse(JSON.stringify(afrAppel(fn, args||{}))) }; }catch(e){ return { ok:false, code:"erreur" }; } }
+  return aideRsvOrigine.apply(this, arguments);
+};
+// Cadre Rush de la simulation : recréé à l'entrée, à chaque cas de figure et après « ⏩ » (retour au QG, comme en rouvrant l'app)
+const aideChargerCadreOrigine=rushChargerCadre;
+rushChargerCadre=async function(){ const r=await aideChargerCadreOrigine.apply(this, arguments); if(AIDE.simu && RT.fenetre) AIDE.fenSimu=RT.fenetre; return r; };
+function aideRushRecharger(){ const h=document.getElementById("rushHote"); if(h) h.innerHTML=""; RT.fenetre=null; RT.cadreSig=null; AIDE.rushSig=null; if(S.view==="rush") rushChargerCadre(); }
+function aideSimuRushMaj(){
+  if(!AIDE.simu){ const b=document.getElementById("aideSimuRush"); if(b) b.remove(); return; }
+  if(RT.fenetre && AIDE.fenSimu!==RT.fenetre && !RT.chargement){ aideRushRecharger(); return; }   // cadre ouvert AVANT la simulation : vraies données
+  const h=document.getElementById("rushHote"); if(!h || !h.querySelector("iframe")) return;
+  let b=document.getElementById("aideSimuRush");
+  if(!b){ h.insertAdjacentHTML("afterbegin", `<div class="aide-simu-r" id="aideSimuRush"><span>🧪 ${t("Simulation")}</span>
+      <select id="aideSimuSc" onchange="aideSimuScenario(this.value)" aria-label="${t("Cas de figure")}"><option value="debut">${t("Nouveau joueur")}</option><option value="finale">${t("Super Finale")}</option></select>
+      <button type="button" id="aideSimuMatch" onclick="aideSimuMatchs()">⏩ ${t("Matchs joués")}</button><button type="button" id="aideSimuJour" onclick="aideSimuLendemain()">🌙 ${t("Lendemain")}</button>
+      <button type="button" class="q" id="aideSimuQuitter" onclick="aideQuitterSimu()">${t("Quitter")}</button></div>`); b=document.getElementById("aideSimuRush"); }
+  else if(h.firstElementChild!==b) h.insertBefore(b, h.firstChild);
+  const sel=document.getElementById("aideSimuSc"); if(sel && AFR.sc && sel.value!==AFR.sc) sel.value=AFR.sc;
+}
+function aideSimuScenario(sc){
+  if(sc!=="debut" && sc!=="finale") return;
+  afrScenario(sc);
+  const o=aideLire(); o.vusRush=sc==="finale" ? ["r1","r2","r3","r4a","r4b","r4c","r5","r6","r7","r8","r9","r12","r13","r14"] : []; o.tutoRush=false; aideEcrire(o);
+  aideRushRecharger(); try{ toast(sc==="finale" ? t("9 duels joués, place à la Super Finale !") : t("Nouveau joueur : tout recommence.")); }catch(e){}
+}
+function aideSimuMatchs(){ if(!AFR.sc) afrScenario("debut"); const n=afrJouerMatchs();
+  if(!n){ try{ toast(t("Aucun duel en cours : engage d'abord un duel.")); }catch(e){} return; }
+  aideRushRecharger(); try{ toast(n>1 ? t("{n} matchs joués : tes résultats t'attendent.",{n}) : t("Match joué : ton résultat t'attend.")); }catch(e){} }
+function aideSimuLendemain(){ if(!AFR.sc) afrScenario("debut"); afrLendemain(); aideRushRecharger(); try{ toast(t("Le lendemain : nouveaux matchs, nouveau duel possible.")); }catch(e){} }
+(function(){ const st=document.createElement("style"); st.textContent=[
+  ".aide-simu-r{flex:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;background:#2a2150;border-bottom:1px dashed rgba(251,191,36,.7);color:#fde68a;font-size:12px;font-weight:700}",
+  ".aide-simu-r select{font-size:12px;padding:3px 4px;border-radius:8px;background:#1a1433;color:#fde68a;border:1px solid rgba(251,191,36,.6);min-height:0;width:auto;margin:0}",
+  ".aide-simu-r button{background:#fbbf24;color:#1a1433;border:0;border-radius:999px;padding:4px 9px;font-weight:800;font-size:12px;cursor:pointer;min-height:0;width:auto;margin:0}",
+  ".aide-simu-r button.q{background:transparent;color:#fde68a;border:1px solid rgba(251,191,36,.7)}"].join("\n"); document.head.appendChild(st); })();
 const aideRenduOrigine = render;
 render = function(){ const r=aideRenduOrigine.apply(this, arguments); try{ aideMaj(); }catch(e){} return r; };
 window.addEventListener("scroll", ()=>{ try{ aidePlacer(); }catch(e){} }, true);
