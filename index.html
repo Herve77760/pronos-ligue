@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.93";
+const APP_VERSION = "v8.557.94";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -29756,7 +29756,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "7b38d4769a1f316cdfadca27cd43c9735e73bd1e40c5aadfbaf38c62b0544260";
+const RUSH_PAQUET_V2_SHA = "a65d97dfe5896152e22ed89fabef5ae142bb586a96a1474502539cab32543cb1";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -30319,7 +30319,7 @@ v2Accueil = function(){
     return aideV2AccueilOrigine.apply(this, arguments).replace('id="nvAccueil" data-v2="1">', '$&'+ban);
   } finally { myLeagues=sv[0]; homeTodo=sv[1]; NV.rush.resume=sv[2]; NV.rush.etat=sv[3]; if(NV.suivis) NV.suivis.d=sv[4]; }
 };
-function aideQuitterSimu(){ AIDE.simu=false; AIDE.simuEtat=null; AIDE.vueCle=null; aideNettoyer();
+function aideQuitterSimu(){ AIDE.simu=false; AIDE.simuEtat=null; AIDE.simuInfo=null; AIDE.simuOcc=0; AIDE.vueCle=null; aideNettoyer();
   if(RT.fenetre && RT.fenetre===AIDE.fenSimu){ const h=document.getElementById("rushHote"); if(h) h.innerHTML=""; RT.fenetre=null; RT.cadreSig=null; AIDE.rushSig=null; }   // ⟦MAESTRO-AIDE-RUSH⟧ plus rien du faux serveur
   AIDE.fenSimu=null; if(typeof AFR!=="undefined") AFR.sc=null; const b=document.getElementById("aideSimuRush"); if(b) b.remove();
   if(S.view==="rush" && typeof goAccueil==="function") goAccueil(); else render(); }
@@ -30329,7 +30329,7 @@ function aideQuitterSimu(){ AIDE.simu=false; AIDE.simuEtat=null; AIDE.vueCle=nul
       { canal, type:"aide", v:1, on, vus, tuto, bx } (pl_aide_v1.vusRush / tutoRush) et retient chaque étape vue (« aide_vu »).
    2. Simulation (lien ?aide=simulation, puis « Découvrir Rush ») : le pont Rush répond depuis un FAUX serveur EN MÉMOIRE (afr*),
       rien n'est envoyé ni enregistré ; bandeau 🧪 : cas de figure, « ⏩ Matchs joués », « 🌙 Lendemain », « Quitter ». */
-const AIDE_RCLE=/^r(1|2|3|4a|4b|4c|5|6|7|8|9|10|11|12|13|14)$/;
+const AIDE_RCLE=/^r([1-9]|1[0-9])[a-c]?$/;
 function aideRushEnvoyer(force){
   if(!aideOk() || !RT.fenetre || S.view!=="rush") return;
   const st=aideLire(), b=document.getElementById("aideMaestro"), h=document.getElementById("rushHote");
@@ -30551,7 +30551,10 @@ function afrDefi(){
   const D=[{ code:"sim_jouer", titre:"Échauffement", niveau:"facile", texte:"Joue 2 duels Rush Réel cette semaine.", cible:2, progres:Math.min(2,n) },
     { code:"sim_gagner", titre:"Sur ta lancée", niveau:"moyen", texte:"Remporte 2 duels Rush Réel cette semaine.", cible:2, progres:Math.min(2,g) },
     { code:"sim_cote", titre:"Coup de poker", niveau:"difficile", texte:"Remporte un duel sur une cote de 3 ou plus.", cible:1, progres:0 }];
-  D.forEach(f=>{ f.reussi=f.progres>=f.cible; });
+  // 21/12 : chaque défi a son détail (les duels qui comptent), comme le vrai serveur → il se touche
+  const det=AFR.eng.filter(e=>e.mode==="reel" && e.etat==="resolu" && e.decouvert && e.jour>=0).map(e=>{ const r=afrR(e.rid)||{};
+    return { m:(r.domicile||"?")+" – "+(r.exterieur||"?"), sel:e.sel, cote:e.cote, mise:e.mise, j:(r.coup_envoi_prevu||"").slice(0,10), ok:!!(e.resultat && e.resultat.issue==="V") }; });
+  D.forEach(f=>{ f.reussi=f.progres>=f.cible; f.detail=f.code==="sim_cote" ? det.filter(m=>+m.cote>=3) : f.code==="sim_gagner" ? det.filter(m=>m.ok) : det; });
   return { ok:true, actif:true, defis:D, regularite:{ actuelle:n?1:0, record:n?1:0 }, suivis:[], suivis_n:0 };
 }
 function afrAppel(fn, a){
@@ -30624,35 +30627,50 @@ rsvAppeler=async function(fn, args){
 };
 // Cadre Rush de la simulation : recréé à l'entrée, à chaque cas de figure et après « ⏩ » (retour au QG, comme en rouvrant l'app)
 const aideChargerCadreOrigine=rushChargerCadre;
-rushChargerCadre=async function(){ const r=await aideChargerCadreOrigine.apply(this, arguments); if(AIDE.simu && RT.fenetre) AIDE.fenSimu=RT.fenetre; return r; };
-function aideRushRecharger(){ const h=document.getElementById("rushHote"); if(h) h.innerHTML=""; RT.fenetre=null; RT.cadreSig=null; AIDE.rushSig=null; if(S.view==="rush") rushChargerCadre(); }
+rushChargerCadre=async function(){ const p=aideChargerCadreOrigine.apply(this, arguments);
+  if(AIDE.simu){ try{ aideSimuRushMaj(); }catch(e){} }   // le chargement vide l'hôte : le bandeau (et son message) revient tout de suite
+  const r=await p; if(AIDE.simu && RT.fenetre) AIDE.fenSimu=RT.fenetre; if(AIDE.simu){ try{ aideSimuRushMaj(); }catch(e){} } return r; };
+function aideRushRecharger(){ const h=document.getElementById("rushHote"); if(h) [...h.children].forEach(x=>{ if(x.id!=="aideSimuRush") x.remove(); });   /* le bandeau reste (son message se lit pendant le rechargement) */ RT.fenetre=null; RT.cadreSig=null; AIDE.rushSig=null; if(S.view==="rush") rushChargerCadre(); }
 function aideSimuRushMaj(){
   if(!AIDE.simu){ const b=document.getElementById("aideSimuRush"); if(b) b.remove(); return; }
   if(RT.fenetre && AIDE.fenSimu!==RT.fenetre && !RT.chargement){ aideRushRecharger(); return; }   // cadre ouvert AVANT la simulation : vraies données
-  const h=document.getElementById("rushHote"); if(!h || !h.querySelector("iframe")) return;
+  const h=document.getElementById("rushHote"); if(!h || S.view!=="rush") return;
   let b=document.getElementById("aideSimuRush");
   if(!b){ h.insertAdjacentHTML("afterbegin", `<div class="aide-simu-r" id="aideSimuRush"><span>🧪 ${t("Simulation")}</span>
       <select id="aideSimuSc" onchange="aideSimuScenario(this.value)" aria-label="${t("Cas de figure")}"><option value="debut">${t("Nouveau joueur")}</option><option value="finale">${t("Super Finale")}</option></select>
       <button type="button" id="aideSimuMatch" onclick="aideSimuMatchs()">⏩ ${t("Matchs joués")}</button><button type="button" id="aideSimuJour" onclick="aideSimuLendemain()">🌙 ${t("Lendemain")}</button>
-      <button type="button" class="q" id="aideSimuQuitter" onclick="aideQuitterSimu()">${t("Quitter")}</button></div>`); b=document.getElementById("aideSimuRush"); }
+      <button type="button" class="q" id="aideSimuQuitter" onclick="aideQuitterSimu()">${t("Quitter")}</button>
+      <div class="aide-simu-info" id="aideSimuInfo" role="status" aria-live="polite"></div></div>`); b=document.getElementById("aideSimuRush"); }
   else if(h.firstElementChild!==b) h.insertBefore(b, h.firstChild);
+  aideSimuInfoMaj();
   const sel=document.getElementById("aideSimuSc"); if(sel && AFR.sc && sel.value!==AFR.sc) sel.value=AFR.sc;
 }
+/* 21/12 (Hervé : « quand je clique sur lendemain il ne se passe rien … match joué ça ne me dit rien du tout … super finale ça ne me dit
+   rien ») — chaque commande se dit DANS le bandeau (ligne sous les boutons, gardée au rechargement), boutons bloqués le temps que Rush se
+   recharge ; « Lendemain » = la nuit passe : les matchs en cours se jouent ET un nouveau jour commence. */
+function aideSimuInfoMaj(){ const el=document.getElementById("aideSimuInfo"); if(!el) return; const m=AIDE.simuInfo||t("Choisis un cas, puis joue comme un vrai joueur.");
+  if(el.textContent!==m) el.textContent=m;
+  const occ=!!(AIDE.simuOcc && Date.now()<AIDE.simuOcc); document.querySelectorAll("#aideSimuRush button,#aideSimuRush select").forEach(x=>{ if(x.id!=="aideSimuQuitter") x.disabled=occ; });
+  if(occ) setTimeout(aideSimuInfoMaj, 400); }
+function aideSimuDire(m, occ){ AIDE.simuInfo=m; AIDE.simuOcc=occ ? Date.now()+2500 : 0; aideSimuInfoMaj(); }
 function aideSimuScenario(sc){
   if(sc!=="debut" && sc!=="finale") return;
   afrScenario(sc);
-  const o=aideLire(); o.vusRush=sc==="finale" ? ["r1","r2","r3","r4a","r4b","r4c","r5","r6","r7","r8","r9","r12","r13","r14"] : []; o.tutoRush=false; aideEcrire(o);
-  aideRushRecharger(); try{ toast(sc==="finale" ? t("9 duels joués, place à la Super Finale !") : t("Nouveau joueur : tout recommence.")); }catch(e){}
+  const o=aideLire(); o.vusRush=sc==="finale" ? ["r1","r2","r3","r4a","r4b","r4c","r5","r6","r6b","r7","r8","r9","r12","r13","r13b","r14","r15","r16"] : []; o.tutoRush=false; aideEcrire(o);
+  aideRushRecharger(); aideSimuDire(sc==="finale" ? "⚡ "+t("Super Finale : 9 duels joués, 11 points. Il te reste ton dernier duel, il compte double !") : "🆕 "+t("Nouveau joueur : tout recommence, saison 1 en D7."), true);
 }
 function aideSimuMatchs(){ if(!AFR.sc) afrScenario("debut"); const n=afrJouerMatchs();
-  if(!n){ try{ toast(t("Aucun duel en cours : engage d'abord un duel.")); }catch(e){} return; }
-  aideRushRecharger(); try{ toast(n>1 ? t("{n} matchs joués : tes résultats t'attendent.",{n}) : t("Match joué : ton résultat t'attend.")); }catch(e){} }
-function aideSimuLendemain(){ if(!AFR.sc) afrScenario("debut"); afrLendemain(); aideRushRecharger(); try{ toast(t("Le lendemain : nouveaux matchs, nouveau duel possible.")); }catch(e){} }
+  if(!n){ aideSimuDire("ℹ️ "+t("Aucun match en cours : tes duels sont déjà joués. Joue un nouveau duel, ou passe au lendemain.")); return; }
+  aideRushRecharger(); aideSimuDire("✅ "+(n>1 ? t("{n} matchs joués : tes résultats t'attendent sur ton QG.",{n}) : t("Match joué : ton résultat t'attend sur ton QG.")), true); }
+function aideSimuLendemain(){ if(!AFR.sc) afrScenario("debut"); const n=afrJouerMatchs(); afrLendemain(); aideRushRecharger();
+  aideSimuDire("🌙 "+(n ? t("Le lendemain : ton match est joué (résultat sur ton QG), et un nouveau duel Réel est possible.") : t("Le lendemain : nouveaux matchs, un nouveau duel Réel est possible.")), true); }
 (function(){ const st=document.createElement("style"); st.textContent=[
   ".aide-simu-r{flex:none;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;background:#2a2150;border-bottom:1px dashed rgba(251,191,36,.7);color:#fde68a;font-size:12px;font-weight:700}",
   ".aide-simu-r select{font-size:12px;padding:3px 4px;border-radius:8px;background:#1a1433;color:#fde68a;border:1px solid rgba(251,191,36,.6);min-height:0;width:auto;margin:0}",
   ".aide-simu-r button{background:#fbbf24;color:#1a1433;border:0;border-radius:999px;padding:4px 9px;font-weight:800;font-size:12px;cursor:pointer;min-height:0;width:auto;margin:0}",
-  ".aide-simu-r button.q{background:transparent;color:#fde68a;border:1px solid rgba(251,191,36,.7)}"].join("\n"); document.head.appendChild(st); })();
+  ".aide-simu-r button.q{background:transparent;color:#fde68a;border:1px solid rgba(251,191,36,.7)}",
+  ".aide-simu-r button:disabled,.aide-simu-r select:disabled{opacity:.45}",
+  ".aide-simu-info{flex:1 1 100%;font-weight:600;font-size:12.5px;color:#fff;line-height:1.35}"].join("\n"); document.head.appendChild(st); })();
 const aideRenduOrigine = render;
 render = function(){ const r=aideRenduOrigine.apply(this, arguments); try{ aideMaj(); }catch(e){} return r; };
 window.addEventListener("scroll", ()=>{ try{ aidePlacer(); }catch(e){} }, true);
