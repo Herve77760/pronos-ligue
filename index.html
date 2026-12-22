@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.104";
+const APP_VERSION = "v8.557.105";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -10867,6 +10867,31 @@ function duelSituationForfait(duel){
   const sansPari=(p,b)=>!p.is_ai && (!b || (Array.isArray(b.picks) && b.picks.length===0));
   return {pH, pA, oH:sansPari(pH,bH), oA:sansPari(pA,bA)};
 }
+/* ⟦NET-PAR-MATCH⟧ 22/12 (revue d'Hervé, R9) — le NET de chaque match dans « Situation actuelle » (moi et mon adversaire) :
+   même moteur que le total (runEngine, mon bonus compris, jamais celui de l'adversaire), part de CHAQUE match terminé =
+   différence du net avant / après lui, dans l'ordre des matchs → la somme des lignes = le total « Situation actuelle ».
+   Match en cours : net PROVISOIRE au score du moment (plus clair, « en cours »), non compté dans le total tant qu'il n'est pas fini. */
+function duelNetsParMatch(duel, viewerId){
+  if(!duel || !Array.isArray(duel.fixtures) || !duel.fixtures.length) return null;
+  const fixtures=duel.fixtures, ids=[duel.home_id,duel.away_id];
+  const resFini=f=>{ if(!f||f.canceled||!liveVerdict(f,null)) return null; return f.res||((liveRes[f.evId]||{}).res)||null; };
+  const resProv=f=>{ if(!f||f.canceled||resFini(f)) return null; const r=liveRes[f.evId]; if(!r || r.hs==null || r.as==null || matchEtat(f)!=="encours") return null; return (+r.hs>+r.as) ? "1" : (+r.hs<+r.as) ? "2" : "N"; };
+  const calc=inc=>{ const PD={}, cap={};
+    ids.forEach((pid,k)=>{ const bt=(bets||[]).find(b=>b.player_id===pid); if(!bt || !Array.isArray(bt.picks) || !bt.picks.length) return;
+      const c=(viewerId!=null && pid===viewerId && bt.card && bt.card.id && !bt.card.stolenBy) ? bt.card : null;
+      PD[pid]={ oppId:ids[1-k], captain:bt.captain, card:c,
+        picks:fixtures.map((f,i)=>{ const b=bt.picks[i]; return {sel:(b&&b.sel!=null)?b.sel:null, stake:b?(+b.stake||0):0}; }),
+        fx:fixtures.map((f,i)=>{ const b=bt.picks[i], r=inc[i]; return (r && b && b.sel!=null && oddOf(f,b.sel)) ? Object.assign({},f,{res:r}) : {canceled:true}; }) };
+      cap[pid]=+((pById(pid)||{}).capital)||0; });
+    return Object.keys(PD).length ? runEngine(PD,cap,[duel]).dayNet : {}; };
+  try{
+    const out={}, prov={}; ids.forEach(p=>{ out[p]=fixtures.map(()=>null); prov[p]=fixtures.map(()=>null); });
+    const inc=fixtures.map(()=>null); let prev=calc(inc);
+    fixtures.forEach((f,i)=>{ const r=resFini(f); if(!r) return; inc[i]=r; const cur=calc(inc); ids.forEach(p=>{ out[p][i]=Math.round(((cur[p]||0)-(prev[p]||0))*100)/100; }); prev=cur; });
+    fixtures.forEach((f,i)=>{ const r=resProv(f); if(!r) return; const inc2=inc.slice(); inc2[i]=r; const cur=calc(inc2); ids.forEach(p=>{ prov[p][i]=Math.round(((cur[p]||0)-(prev[p]||0))*100)/100; }); });
+    return { out, prov };
+  }catch(e){ return null; }
+}
 function duelSituationHTML(duel){
   if(!duel) return '';
   const calc=duelSituationCalc(duel, S.myId); if(!calc) return '';
@@ -14244,6 +14269,7 @@ const rsvBonus = v=>v===null || (typeof v==="string" && /^[a-z]{2,16}$/.test(v))
 const rsvMode = v=>v==="reel" || v==="fictif";
 const RSV_PARI = { p_sel:rsvSel, p_mise:rsvMise, p_bonus:rsvBonus, p_sel2:rsvSel2 };
 // Les 10 RPC joueur (grant … to authenticated de rush/sql/MIGRATION-rush-v6.sql), avec la forme EXACTE de leurs arguments.
+const CHB_EMOJIS = Object.freeze(["😏","🔥","😂","👀","💪","😎"]);   // ⟦CHAMBRAGE-RICHE⟧ = chambrage_emojis() du serveur
 const RSV_RPC = Object.freeze({
   rush_valider: Object.assign({ p_rencontre:rsvUuid }, RSV_PARI),
   rush_modifier: Object.assign({ p_rencontre:rsvUuid }, RSV_PARI),
@@ -14264,12 +14290,14 @@ const RSV_RPC = Object.freeze({
   rush_marquer_decouvert: { p_mode:rsvMode, p_rencontre:v=>v===null || rsvUuid(v) },
   // ⟦CHAMBRAGE⟧ 11/12 : phrases validées seulement (codes), vrais duels décidés au serveur (rush/sql/chambrage/MIGRATION-chambrage-2026-12-11.sql)
   chambrage_etat: { p_source:v=>v==="rush", p_ref:rsvUuid, p_lang:v=>v==="fr" || v==="en" },
-  chambrage_envoyer: { p_source:v=>v==="rush", p_ref:rsvUuid, p_phrase:v=>typeof v==="string" && /^([VDNL][1-6]|P[1-5])$/.test(v) },   // ⟦CHAMBRAGE-CONFIRME⟧ 14/12 : + P1-P5 (« perdu tous les deux », serveur depuis le 11/12) — bloquées ici jusque-là
+  chambrage_envoyer: { p_source:v=>v==="rush", p_ref:rsvUuid, p_phrase:v=>typeof v==="string" && /^(V([1-9]|1[01])|D([1-9]|10)|[NL][1-6]|P[1-6])$/.test(v),
+    p_emoji:v=>v===null || (typeof v==="string" && CHB_EMOJIS.indexOf(v)>=0) },   // ⟦CHAMBRAGE-RICHE⟧ 22/12 : + phrases de situation et emoji facultatif (ancien paquet sans p_emoji : complété par rsvArgs)   // ⟦CHAMBRAGE-CONFIRME⟧ 14/12 : + P1-P5 (« perdu tous les deux », serveur depuis le 11/12) — bloquées ici jusque-là
   chambrage_repondre: { p_source:v=>v==="rush", p_ref:rsvUuid, p_phrase:v=>typeof v==="string" && /^R[1-8]$/.test(v) },
   chambrage_ouverts: {},
   // ⟦DEFI-SEMAINE⟧ 11/12 : carte « 🏅 Défi de la semaine » + badges sur la fiche d'un suivi (rush/sql/defi-semaine)
   rush_defi: { p_lang:v=>v==="fr" || v==="en" },
   rush_badges_de: { p_cible:rsvUuid, p_lang:v=>v==="fr" || v==="en" },
+  rush_face_a_face: { p_cible:v=>v===null || rsvUuid(v), p_engagement:v=>v===null || rsvUuid(v) },   // ⟦FACE-A-FACE⟧ 22/12 (rush/sql/face-a-face)
   // ⟦DEFI-DIRECT⟧ 11/12 : défier un joueur sur un match Rush Réel (rush/sql/defi-direct) — le lien s'ouvre dans l'app (rush_defi_direct_lier, plus bas)
   rush_defis_directs: { p_lang:v=>v==="fr" || v==="en" },
   rush_defi_direct_creer: { p_rencontre:rsvUuid, p_cible:v=>v===null || rsvUuid(v) },
@@ -14289,6 +14317,7 @@ const RSV_FICTIF = Object.freeze({
 });
 function rsvArgs(fn, a){
   if(!a || typeof a!=="object" || Array.isArray(a) || Object.getPrototypeOf(a)!==Object.prototype) return null;
+  if(fn==="chambrage_envoyer" && !Object.prototype.hasOwnProperty.call(a, "p_emoji")) a=Object.assign({}, a, { p_emoji:null });   // ⟦CHAMBRAGE-RICHE⟧ paquets d'avant
   const sch = fn==="rush-fictif" ? (a.action==="affiches" ? RSV_FICTIF.affiches : a.action==="jouer" ? RSV_FICTIF.jouer : null)
     : (Object.prototype.hasOwnProperty.call(RSV_RPC, fn) ? RSV_RPC[fn] : null);
   if(!sch) return null;
@@ -14358,10 +14387,10 @@ function rushServeurLienAttente(){
   if(!RSV.lien || !rsvActif()) return;
   // ⟦NOTIF-ACCUEIL⟧ 19/12 (Hervé : « il vaut mieux ramener sur l'accueil pour savoir quel résultat on va découvrir ») : testeurs v2 →
   // l'appui sur « Ton résultat est disponible » laisse sur l'Accueil (🎁 + le match) ; les autres comptes : ouverture directe, inchangée.
-  if(typeof v2Ok==="function" && v2Ok()){ RSV.lien=null; rsvNettoyerUrl(); return; }
+  if(typeof v2Ok==="function" && v2Ok() && !RSV.force){ RSV.lien=null; rsvNettoyerUrl(); return; }   // ⟦CLOCHE⟧ RSV.force : choix fait dans la cloche
   if(S.view!=="rush"){ openRush(); if(S.view!=="rush" || !document.getElementById("rushTestCadre") || RT.chargement) return; }   // iframe neuve : « pont » (bonjour) ; ⟦RUSH-NATIF⟧ iframe déjà là (app native au 2nd plan) → message ci-dessous
   if(RT.fenetre && document.getElementById("rushTestCadre") && !RT.chargement){
-    const o=RSV.lien; RSV.lien=null; rsvNettoyerUrl();
+    const o=RSV.lien; RSV.lien=null; RSV.force=false; rsvNettoyerUrl();
     try{ RT.fenetre.postMessage({ canal:RUSH_SERVEUR_CANAL, type:"ouvrir_duel", mode:o.mode, duel:o.duel }, "*"); }catch(e){}
   }
 }
@@ -14507,7 +14536,7 @@ Object.assign(EN, {
    donne les phrases dans la langue de l'app ; ici, affichage seulement. Serveur d'avant, coupé ou rien à dire → rien. */
 const CHBL={ etats:{}, lu:{}, ouvert:{}, envoi:false, prefs:null, prefsLu:0, at:0 };
 const chbUuid=v=>typeof v==="string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
-const chbCode=v=>typeof v==="string" && /^[VDNLR][1-8]$/.test(v);
+const chbCode=v=>typeof v==="string" && /^(V([1-9]|1[01])|D([1-9]|10)|[NL][1-6]|P[1-6]|R[1-8])$/.test(v);   // ⟦CHAMBRAGE-RICHE⟧ 22/12
 function chbLigueBlocHTML(d){
   if(!AUTH || loadedDay!==d || !Array.isArray(duels)) return '';
   const du=duels.find(x=>x && x.day===d && (x.home_id===S.myId || x.away_id===S.myId));
@@ -14526,7 +14555,7 @@ function chbContenuHTML(src, ref){
   }
   if((st.repliques||[]).length) h+=CHBL.ouvert[k] ? `<div class="tiny muted" style="margin-top:6px">${t("Ta réponse :")}</div>`+puces(st.repliques,"chambrage_repondre")
     : `<button type="button" class="btn ghost sm" style="width:auto;margin-top:6px" onclick="chbOuvrir('${src}','${ref}')">↩️ ${t("Répondre")}</button>`;
-  else if((st.phrases||[]).length) h+=CHBL.ouvert[k] ? `<div class="tiny muted">${esc(t("Choisis ta phrase pour {a} :",{a:st.adversaire||"?"}))}</div>`+puces(st.phrases,"chambrage_envoyer")
+  else if((st.phrases||[]).length) h+=CHBL.ouvert[k] ? `<div class="tiny muted">${esc(t("Choisis ta phrase pour {a} :",{a:st.adversaire||"?"}))}</div>`+chbEmojisHTML(src, ref, st)+puces(st.phrases,"chambrage_envoyer")
     : `<button type="button" class="btn ghost sm" style="width:auto" onclick="chbOuvrir('${src}','${ref}')">😏 ${esc(t("Chambrer {a}",{a:st.adversaire||"?"}))}</button>`;
   return h ? `<div class="box" style="margin-top:10px" data-chb="${esc(st.contexte||"")}">${h}</div>` : '';
 }
@@ -14540,12 +14569,20 @@ async function chbLire(src, ref, force){
   let r=null; try{ const x=await db.rpc("chambrage_etat",{ p_source:src, p_ref:ref, p_lang:lang==="en"?"en":"fr" }); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
   CHBL.etats[k]=(r && r.ok===true) ? r : null; chbRafraichir(src, ref);
 }
+// ⟦CHAMBRAGE-RICHE⟧ 22/12 (Hervé, R10) : emoji au choix, facultatif (liste du serveur, chambrage_etat.emojis), ajouté en fin de phrase
+function chbEmojisHTML(src, ref, st){
+  const L=(Array.isArray(st.emojis) ? st.emojis : []).filter(e=>CHB_EMOJIS.indexOf(e)>=0); if(!L.length) return '';
+  CHBL.emo=CHBL.emo||{}; const sel=CHBL.emo[src+":"+ref]||"";
+  return `<div id="chbEmojisL" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 2px"><span class="tiny muted">${esc(t("+ emoji :"))}</span>${L.map(e=>`<button type="button" class="btn ghost sm" data-emo="${esc(e)}" aria-pressed="${e===sel}" style="width:auto;min-width:36px;padding:4px 6px;${e===sel?"outline:2px solid #e7c45a;":""}" onclick="chbEmoji('${src}','${ref}','${esc(e)}')">${esc(e)}</button>`).join("")}</div>`;
+}
+function chbEmoji(src, ref, e){ CHBL.emo=CHBL.emo||{}; const k=src+":"+ref; CHBL.emo[k]=CHBL.emo[k]===e ? "" : e; chbRafraichir(src, ref); }
 function chbOuvrir(src, ref){ CHBL.ouvert[src+":"+ref]=true; chbRafraichir(src, ref); }
 async function chbAgir(fn, src, ref, code){
   if(CHBL.envoi || !(fn==="chambrage_envoyer" || fn==="chambrage_repondre") || !(src==="ligue" || src==="rush") || !chbUuid(ref) || !chbCode(code)) return;
   CHBL.envoi=true; let r=null;
-  try{ const x=await db.rpc(fn,{ p_source:src, p_ref:ref, p_phrase:code }); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
-  CHBL.envoi=false; CHBL.ouvert[src+":"+ref]=false;
+  const emo=fn==="chambrage_envoyer" && CHBL.emo && CHB_EMOJIS.indexOf(CHBL.emo[src+":"+ref])>=0 ? CHBL.emo[src+":"+ref] : null;
+  try{ const x=await db.rpc(fn, emo ? { p_source:src, p_ref:ref, p_phrase:code, p_emoji:emo } : { p_source:src, p_ref:ref, p_phrase:code }); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
+  CHBL.envoi=false; CHBL.ouvert[src+":"+ref]=false; if(r && r.ok===true && CHBL.emo) CHBL.emo[src+":"+ref]="";
   toast(r && r.ok===true ? t(fn==="chambrage_envoyer" ? "Chambrage envoyé 😏" : "Réponse envoyée ↩️")
     : t(r && r.code==="refuse" ? "Ce joueur ne reçoit pas de chambrage." : r && r.code==="deja" ? "Déjà fait pour ce duel." : "Envoi impossible pour le moment."));
   if(r && r.ok===true && fn==="chambrage_repondre"){ const it=(CHBL.recus||[]).find(x=>x.source===src && x.ref===ref); if(it) it.peut_repondre=false; }
@@ -14647,7 +14684,7 @@ async function chbPrefsBasculer(){
   if(r && r.ok===true){ CHBL.prefs=r; CHBL.prefsLu=Date.now(); render(); } else toast(t("Envoi impossible pour le moment."));
 }
 Object.assign(EN, {
-  "Toi":"You", "Ta réponse :":"Your reply:", "Répondre":"Reply", "Choisis ta phrase pour {a} :":"Pick your line for {a}:", "Chambrer {a}":"Tease {a}",
+  "Toi":"You", "Ta réponse :":"Your reply:", "Répondre":"Reply", "Choisis ta phrase pour {a} :":"Pick your line for {a}:", "Nouvelles":"News", "Nouvelles : {a} non lue(s)":"News: {a} unread", "à l'instant":"just now", "il y a {a} h":"{a} h ago", "monte en {a}":"moves up to {a}", ": nouveau record, {a}":": new record, {a}", "a relevé un défi de la semaine":"completed a weekly challenge", "Palmarès Rush de {a} publié":"Rush honours for {a} published", "a rejoint {a}":"joined {a}", "Rien de neuf cette semaine.":"Nothing new this week.", "+ emoji :":"+ emoji:", "Chambrer {a}":"Tease {a}",
   "Chambrage envoyé 😏":"Tease sent 😏", "Réponse envoyée ↩️":"Reply sent ↩️", "Ce joueur ne reçoit pas de chambrage.":"This player doesn't receive teasing.",
   "Déjà fait pour ce duel.":"Already done for this duel.", "Envoi impossible pour le moment.":"Can't send right now.",
   "Chambrages":"Teasing", "Aucun chambrage ces 7 derniers jours.":"No teasing in the last 7 days.", "Reçus":"On",
@@ -21090,6 +21127,7 @@ function waitingResultsBody(d){
     const gId = mine ? S.myId : dz.home_id;
     const dId = mine ? advId  : dz.away_id;
     const pariDe=(pid)=> (bets||[]).find(x=>x.player_id===pid)||null;
+    const netsM=(liveShow && closed) ? duelNetsParMatch(dz, mine ? S.myId : null) : null;   // ⟦NET-PAR-MATCH⟧ (revue 22/12, R9)
     /* ⚠️ v7.43 — FUITE INTRODUITE EN v7.42, SIGNALÉE PAR HERVÉ EN TESTANT AVEC LE COMPTE DE
        GIULIAN. J'avais conditionné l'affichage des pronos adverses à `mine && closed` — c'est-à-dire
        à la seule clôture. Or voir le pari de l'adversaire est une OPTION PAYANTE (`voiradv` à
@@ -21191,7 +21229,10 @@ function waitingResultsBody(d){
                 const vj=(liveShow && selJ!=null) ? liveVerdict(f,selJ,moi?sel2Proprio(b,i):null) : null;
                 const ok=vj?vj.ok:null;
                 const marque=(ok===true)?' <b class="green">✓</b>':((ok===false)?' <b class="red">✗</b>':'');
-                return `<div style="display:flex;flex-direction:column">${cell(moi,`<div class="mini muted">${nom}${marque}</div>${contenu}`,ok)}</div>`; }).join('')}
+                const nM=(visible && netsM && netsM.out[pid]) ? netsM.out[pid][i] : null, nP=(visible && netsM && netsM.prov[pid]) ? netsM.prov[pid][i] : null;
+                const netL=(nM!=null) ? `<div class="mini res-net" style="margin-top:2px"><b class="${nM>0?'green':(nM<0?'red':'muted')}">${euroSigned(nM)}</b></div>`
+                  : (nP!=null) ? `<div class="mini res-net res-net-prov" style="margin-top:2px;opacity:.62">≈ ${euroSigned(nP)} <span class="muted">· ${t("en cours")}</span></div>` : '';
+                return `<div style="display:flex;flex-direction:column">${cell(moi,`<div class="mini muted">${nom}${marque}</div>${contenu}${netL}`,ok)}</div>`; }).join('')}
           </div></div>`;
         /* ⚠️ v7.39 — LE SÉPARATEUR ÉTAIT INVISIBLE EN THÈME CLAIR. Il était écrit en blanc à 4 %
            d'opacité : parfait sur fond sombre, rigoureusement invisible sur fond blanc. Les cinq
@@ -29798,7 +29839,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "25af5fe27e783e6803003b7b9f90df53db2df51f549570f6854a2c99659c5fe9";
+const RUSH_PAQUET_V2_SHA = "61660ff940bdbdf0ce807a603f62e54b0d348936a59608a11b583985accdcab3";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -30097,6 +30138,7 @@ Object.assign(EN, {
   "La maison, en haut, te ramène toujours à l'Accueil.": "The house, at the top, always takes you back Home.",
   "Simulation": "Simulation",
   "Simulation : nouveau joueur": "Simulation: new player",
+  "🏆 Ta Super Finale se joue seule : attends la fin de ton duel en cours.":"🏆 Your Super Final is played alone: wait for your current duel to finish.", "Que veux-tu faire ?":"What do you want to do?", "Comment marche cette page":"How this page works", "Le tuto du jeu":"The game tutorial", "Ma carrière Rush":"My Rush career", "Mes défis Rush":"My Rush challenges", "Créer ou rejoindre une ligue":"Create or join a league", "Quel tuto ?":"Which tutorial?", "Le tuto Rush":"The Rush tutorial", "Le tuto Ligues":"The Leagues tutorial", "Ici, ce qui t'attend aujourd'hui : touche une ligne pour y aller directement.":"Here, what's waiting for you today: tap a line to go straight there.", "Ton bloc Rush : ta saison de duels, un match à la fois contre un autre joueur.":"Your Rush block: your season of duels, one match at a time against another player.", "Tes ligues entre amis : touche une ligue pour l'ouvrir.":"Your leagues with friends: tap a league to open it.", "Tes ligues : touche-en une pour faire tes pronos ou voir les résultats.":"Your leagues: tap one to make your picks or see the results.", "<b>Créer</b> : ta propre ligue, avec tes amis ou en solo.":"<b>Create</b>: your own league, with friends or solo.", "<b>Rejoindre</b> : la ligue d'un ami, avec son code.":"<b>Join</b>: a friend's league, with its code.", "Ton profil : ton pseudo et ton avatar. Touche une ligne pour la changer.":"Your profile: your username and avatar. Tap a line to change it.", "Les options : pour jouer plus, ou débloquer des statistiques.":"Options: to play more, or unlock statistics.", "Touche le résultat que tu prévois pour chaque match : une équipe, ou <b>N</b> pour un nul.":"Tap the result you predict for each match: a team, or <b>D</b> for a draw.", "Ta mise sur ce match : si ton prono passe, tu gagnes ta mise × la cote.":"Your stake on this match: if your pick comes in, you win stake × odds.", "Ton match favori : son gain compte double.":"Your favourite match: its winnings count double.", "Tes bonus : touche-en un pour voir ce qu'il fait, puis le jouer sur cette journée.":"Your bonuses: tap one to see what it does, then play it on this matchday.", "Ce bouton enregistre tes pronos. Tu peux les modifier jusqu'à la clôture.":"This button saves your picks. You can change them until the deadline.", "Ton duel de la journée : tes matchs et ceux de ton adversaire, avec ce que chacun gagne.":"Your duel of the day: your matches and your opponent's, with what each one wins.", "Ta place au classement. Touche tes points pour voir d'où ils viennent.":"Your place in the standings. Tap your points to see where they come from.", "Les onglets de ta ligue : pronos, résultats et classement.":"Your league's tabs: picks, results and standings.", "Voilà pour cette page ! Et maintenant ?":"That's it for this page! What now?", "Voir ce que je peux faire":"See what I can do", "C'est bon, merci":"All good, thanks", "Voir comment les modifier":"See how to change them", "Tes pronos sont modifiés !":"Your picks are changed!", "Tes pronos sont enregistrés ! Tu peux les modifier jusqu'à la clôture.":"Your picks are saved! You can change them until the deadline.", "Salut {a}, je suis le Maestro ! Touche-moi quand tu veux, sur n'importe quelle page, pour que je te guide.":"Hi {a}, I'm the Maestro! Tap me whenever you like, on any page, and I'll guide you.", 
   "Suivant ›": "Next ›",
   /* ⟦AIDE-QUESTIONS⟧ 22/12 */
   "Autre chose": "Something else",
@@ -30243,7 +30285,9 @@ function aideEtapeLigues(){
 function aideTutoVu(q){ if(!aideOk()) return; const o=aideLire(); if(q==="ligues") o.tutoLigues=true; else if(q==="rush") o.tutoRush=true; else return; aideEcrire(o); }
 // Pages où le Maestro guide : Accueil, et page Ligues hors ligue ouverte. { racine, etape }
 function aidePage(){
-  if(AIDE.guide && (S.view==="settings" || (S.view==="home" && !S.leagueId))) return { racine:document.body, etape:aideEtapeGuide };   // ⟦AIDE-QUESTIONS⟧
+  if(AIDE.guide && AIDE.guide.quoi==="visite" && S.view!=="rush") return { racine:document.body, etape:aideEtapeVisite };   // ⟦AIDE-REFONTE⟧ visite de la page
+  if(AIDE.guide && (S.view==="settings" || S.view==="profil" || (S.view==="home" && !S.leagueId))) return { racine:document.body, etape:aideEtapeGuide };   // ⟦AIDE-QUESTIONS⟧
+  if(S.view==="profil" || S.view==="settings") return { racine:document.body, etape:()=>null };   // ⟦AIDE-REFONTE⟧ le Maestro sur toutes les pages
   if(S.view==="accueil"){ const r=document.getElementById("nvAccueil"); return r ? { racine:r, etape:aideEtape } : null; }
   if(S.view==="home" && !S.leagueId) return { racine:document.getElementById("app") || document.body, etape:aideEtapeLigues };
   if(S.view==="rush" && typeof rushOngletActif==="function" && rushOngletActif()) return { rush:true, racine:null, etape:()=>null };   // ⟦MAESTRO-AIDE-RUSH⟧ bulles DANS le paquet
@@ -30257,6 +30301,7 @@ function aideLMarquer(k){ if(AIDE.guide && (AIDE.guide.force || /^G/.test(k||"")
 function aideLSuivant(){ if(AIDE.e && AIDE.e.cle) aideLMarquer(AIDE.e.cle); AIDE.vueCle=null; aideMaj(); }
 function aideEtapeLigue(){
   const q=x=>document.querySelector(x), vu=aideLVu, E=o=>Object.assign({ ligue:true }, o);
+  const fG=aideFinLigue(); if(fG) return fG;   // ⟦AIDE-REFONTE⟧ guidage Pronos / Modifier jusqu'au résultat
   if(document.querySelector("#cardModal")) return null;   // une fenêtre ouverte passe devant le Maestro
   if(S.view==="create"){
     const g=newLg||{}, solo=g.type==="solo";
@@ -30512,6 +30557,10 @@ function aideEtape(){
   ".aide-questions{width:min(340px,calc(100vw - 20px))}",
   ".aq-q{font-weight:800;margin-bottom:8px}",
   ".aq-choix{display:block;width:100%;text-align:left;margin:6px 0 0;padding:9px 12px;border-radius:12px;border:1.5px solid rgba(251,191,36,.7);background:rgba(20,14,44,.55);color:#f5f3ff;font:inherit;font-size:14px;font-weight:700;cursor:pointer;min-height:0}",
+  ".aq-bas{margin-top:8px;padding-top:6px;border-top:1px solid rgba(251,191,36,.25)}",
+  ".aq-sec{border-color:rgba(203,213,225,.45);background:rgba(20,14,44,.3);font-weight:600}",
+  ".aq-info{margin-top:6px;font-size:12.5px;font-weight:500;color:#e9d5ff}",
+  ".aide-choix{margin-top:4px}",
   ".aq-coupe{display:block;margin:10px 0 0;padding:4px 0;background:none;border:0;color:#cbd5e1;font:inherit;font-size:12.5px;text-decoration:underline;cursor:pointer;width:auto;min-height:0}",
   "@keyframes aideEntree{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}",
   ".aide-cible{animation:aideLueur 1.6s ease-in-out infinite !important;position:relative}",
@@ -30531,10 +30580,11 @@ function aideEtape(){
 function aideBadgeHTML(){ return `<button type="button" class="aide-badge" id="aideMaestro" onclick="aideQuestion()" aria-label="${t("Aide")}" title="${t("Aide")}"><span class="aide-tete"><img src="${AIDE_IMG}" alt=""></span><span class="aide-pill">${t("Aide")}</span></button>`; }
 function aideBulleHTML(e, bienvenue){
   const pseudo=esc((AUTH&&AUTH.name)||""), av=`<span class="aide-av"><img src="${AIDE_IMG}" alt=""></span>`;
-  if(bienvenue) return `${av}<div class="aide-txt">👋 ${t("Salut {a}, je suis le Maestro ! Je te guide pas à pas. Touche-moi en haut quand tu veux me couper.",{a:pseudo})}<br>🏠 ${t("La maison, en haut, te ramène toujours à l'Accueil.")}
+  if(bienvenue) return `${av}<div class="aide-txt">👋 ${t("Salut {a}, je suis le Maestro ! Touche-moi quand tu veux, sur n'importe quelle page, pour que je te guide.",{a:pseudo})}<br>🏠 ${t("La maison, en haut, te ramène toujours à l'Accueil.")}
     <div><button type="button" class="aide-ok" id="aideOk" onclick="aideBienvenueVue()">${t("C'est parti !")}</button></div></div>`;
-  const info=!e.suivant && (e.ok || !(e.cibles || e.cible) || e.entre);   // ⟦AIDE-QUESTIONS⟧ Q16 : bulle d'information → « OK 👍 »
-  return `${av}<div class="aide-txt">${e.txt}${e.suivant ? `<div><button type="button" class="aide-ok" id="aideSuivant" onclick="aideLSuivant()">${t("OK 👍")}</button></div>` : (info && e.ligue) ? `<div><button type="button" class="aide-ok" id="aideOkInfo" onclick="aideLSuivant()">${t("OK 👍")}</button></div>` : ""}</div><button type="button" class="aide-x" id="aideFermer" onclick="${e.ligue ? "aideLSuivant()" : "aideFermer()"}" aria-label="${t("Fermer")}">×</button>`;
+  const info=!e.suivant && !e.choix && (e.ok || !(e.cibles || e.cible) || e.entre);   // ⟦AIDE-QUESTIONS⟧ Q16 : bulle d'information → « OK 👍 »
+  const ch=e.choix ? `<div class="aide-choix">${e.choix.map((c,i)=>`<button type="button" class="aq-choix" data-fin="${i}" onclick="aideFinChoix(${i})">${c.l}</button>`).join("")}</div>` : "";
+  return `${av}<div class="aide-txt">${e.txt}${ch}${e.suivant ? `<div><button type="button" class="aide-ok" id="aideSuivant" onclick="aideLSuivant()">${t("OK 👍")}</button></div>` : (info && e.ligue) ? `<div><button type="button" class="aide-ok" id="aideOkInfo" onclick="aideLSuivant()">${t("OK 👍")}</button></div>` : ""}</div><button type="button" class="aide-x" id="aideFermer" onclick="${e.ligue ? "aideLSuivant()" : "aideFermer()"}" aria-label="${t("Fermer")}">×</button>`;
 }
 function aideRetirerDoigt(){ (AIDE.doigts||[]).forEach(o=>o.el.remove()); AIDE.doigts=[]; AIDE.doigt=null; AIDE.cible=null;
   document.querySelectorAll(".aide-cible").forEach(x=>x.classList.remove("aide-cible")); }
@@ -30637,6 +30687,7 @@ function aideBadgeMaj(st){
   b.classList.toggle("on", st.on); b.classList.toggle("off", !st.on);
 }
 function aideMaj(){
+  if(document.getElementById("aideQuestions") && AQ.vue && AQ.vue!==aqVueSig()) aqFermer();   // R7 : page changée → panneau fermé
   const st=aideLire(), pg=aidePage(), acc=pg ? pg.racine : null;
   aideBadgeMaj(st);
   if(pg && pg.rush){ aideNettoyer(); if(aideOk()){ aideSimuRushMaj(); aideRushEnvoyer(); } return; }   // ⟦MAESTRO-AIDE-RUSH⟧ (même aide coupée : le paquet efface ses bulles)
@@ -30667,7 +30718,7 @@ function aideMaj(){
 /* 21/12 (Hervé : « comment réactiver une info qu'on aurait déjà lue ? ») — rallumer le Maestro = il reprend TOUS ses conseils, une fois
    chacun, là où ils servent (Accueil, Ligues, Rush) ; dans Rush, même pour un joueur déjà installé (revoirRush), jusqu'à ce qu'on l'éteigne. */
 function aideBascule(){ const o=aideLire(); o.on=!o.on;
-  if(o.on){ o.fermes={}; o.vusRush=[]; o.vusL=[]; o.tutoRush=false; o.revoirRush=true; o.rzRush=Date.now(); } else o.revoirRush=false;
+  if(o.on){ o.fermes={}; o.vusRush=[]; o.vusL=[]; o.tutoRush=false; o.revoirRush=true; o.rzRush=Date.now(); o.bienvenue=false; } else o.revoirRush=false;   // D8 : « Touche-moi quand tu veux… » à chaque réactivation
   aideEcrire(o); AIDE.vueCle=null; aideMaj(); try{ aideRushEnvoyer(true); }catch(e){}
   try{ toast(o.on ? t("Le Maestro reprend ses conseils depuis le début.") : t("Le Maestro se retire. Touche-le pour qu'il reprenne ses conseils.")); }catch(e){} }
 function aideBienvenueVue(){ const o=aideLire(); o.bienvenue=true; aideEcrire(o); aideMaj(); }
@@ -30678,63 +30729,94 @@ function aideRouvrir(){ const o=aideLire(); if(AIDE.e && AIDE.e.cle) delete o.fe
    questions avant de guider) ; le choix lance les bulles de CETTE action seulement : bon écran, doigt sur le vrai bouton.
    Depuis l'Accueil : ⚡ Rush · 🏆 Ligues · ⚙️ Autre chose ; depuis une page Rush / Ligues : les choix du jeu, dont « Autre chose… ».
    Couper / reprendre les conseils automatiques : ligne du bas du panneau (l'ancien toucher du Maestro). Compte admin (aideOk). */
-const AQ={ cur:[], depuisJeu:false };
+const AQ={ cur:[], base:null, vue:"" };
+/* ⟦AIDE-REFONTE⟧ 22/12 soir (Hervé : « montrer au joueur là où il doit cliquer ou comprendre ce que ça fait quand il clique ») —
+   toucher le Maestro = la LISTE DES ACTIONS POSSIBLES maintenant (urgentes ⏰ d'abord, 3 + « Autre chose… »), jamais une action
+   imposée ; sur l'Accueil Rush et Ligues MÉLANGÉS, le nom du jeu dans chaque action ; puis « ❓ Comment marche cette page » (visite
+   guidée, bouton par bouton) et « 📖 Le tuto du jeu ». Tout joueur qui touche le Maestro a cette aide, même conseils coupés.
+   Le panneau se ferme dès qu'on touche ailleurs ou qu'on change de page (R7). */
 function aqFermer(){ const p=document.getElementById("aideQuestions"); if(p) p.remove(); AQ.cur=[]; }
+function aqCtx(){ return S.view==="rush" ? "rush" : (S.leagueId || ["home","create","join","game","results","standings"].includes(S.view)) ? "ligues" : "accueil"; }
+function aqVueSig(){ return [S.view, S.leagueId||"", typeof gameTab!=="undefined" ? gameTab : ""].join("|"); }
 function aqCouper(P, autre){   // 4 choix au plus : au-delà, le 4ᵉ devient « Autre chose… » (le reste + les à-côtés)
-  const n=Math.min(P.length, 3), sous=P.slice(n).concat(autre||[]);
-  if(AQ.depuisJeu) sous.push({ k:"depart", l:"↩️ "+t("Autre chose") });
+  const n=P.length>4 ? 3 : P.length, sous=P.slice(n).concat(autre||[]);
   return P.slice(0,n).concat(sous.length ? [{ k:"autre", l:"⋯ "+t("Autre chose…"), sous }] : []);
 }
-function aqDepart(){ AQ.depuisJeu=false; const L=[];
-  if(typeof nvRushOk==="function" && nvRushOk()) L.push({ k:"rush", l:"⚡ "+t("Rush") });
-  L.push({ k:"ligues", l:"🏆 "+t("Ligues") });
-  L.push({ k:"autre", l:"⚙️ "+t("Autre chose"), sous:[{ k:"a_profil", l:"👤 "+t("Mon profil") }, { k:"a_regles", l:"📖 "+t("Règles du jeu") }, { k:"a_notifs", l:"🔔 "+t("Mes notifications") }, { k:"a_options", l:"💎 "+t("Options") }] });
-  return { q:t("Je t'aide pour quoi ?"), L }; }
-function aqRush(){
+function aqActionsRush(pref){
   const o=typeof nvRushMode==="function" ? nvRushMode("reel") : null, E=NV.rush && NV.rush.etat ? NV.rush.etat.reel : null, P=[]; let phrase="";
-  if(!o) return { q:t("Rush se charge, réessaie dans un instant."), L:[{ k:"depart", l:"↩️ "+t("Autre chose") }] };
-  if(o.aDecouvrir) P.push({ k:"r_decouvrir", l:"🎁 "+t("Découvrir mon résultat") });
+  const lb=x=>pref ? "⚡ "+t("Rush")+" · "+x : x;
+  if(!o) return { P, phrase:t("Rush se charge, réessaie dans un instant.") };
+  if(o.aDecouvrir) P.push({ k:"r_decouvrir", u:true, l:"🎁 "+lb(t("Découvrir mon résultat")) });
   else {
     const ouv=E && Array.isArray(E.engagements_ouverts) ? E.engagements_ouverts.filter(x=>x && !(x.combine && x.combine.etat==="perdu")).length : (o.engage ? 1 : 0);
     const lim=Math.max(1, +(E && E.multi && E.multi.actif===true && E.multi.limite) || 1), cl=!!(E && E.multi && E.multi.code==="saison_en_cloture");
+    const sf=ouv>0 && (+(E && E.saison && E.saison.duels) || 0)+ouv>=9;   // R4 : la Super Finale se joue seule
     if(o.bloque) phrase=t("⏳ Sans option, c'est un duel Réel par jour : le prochain, demain.");
     else if(cl) phrase=t("⏳ Ta saison se termine : attends le résultat de tes duels en cours.");
+    else if(sf) phrase=t("🏆 Ta Super Finale se joue seule : attends la fin de ton duel en cours.");
     else if(ouv>=lim) phrase=lim>1 ? t("⏳ Tu as déjà {a} duels en cours, le maximum : attends la fin de l'un d'eux.",{a:ouv}) : t("⏳ Ton duel est en cours : attends sa fin pour en jouer un autre.");
     else if(E && E.peut_parier===false) phrase=t("⏳ Pas de nouveau duel possible pour le moment.");
-    else { const c=E && E.multi && E.multi.combine; P.push({ k:"r_jouer", l:"⚡ "+t("Jouer un duel"), comb:!!(c && c.autorise===true && (+c.limite||0)>=2 && lim-ouv>=1) }); }
+    else { const c=E && E.multi && E.multi.combine; P.push({ k:"r_jouer", l:"⚔️ "+lb(t("Jouer un duel")), comb:!!(c && c.autorise===true && (+c.limite||0)>=2 && lim-ouv>=1) }); }
   }
-  if((o.avants||[]).length) P.push({ k:"r_modifier", l:"✏️ "+t("Modifier un duel engagé") });
-  if((o.lives||[]).length) P.push({ k:"r_direct", l:"🔴 "+t("Suivre mes matchs en direct") });
-  if(o.carriere) P.push({ k:"r_saison", l:"📊 "+t("Comprendre ma saison") });
-  return { q:phrase || t("Que veux-tu faire dans Rush ?"), L:aqCouper(P, [{ k:"r_defis", l:"🏅 "+t("Mes défis") }, { k:"r_profil", l:"👤 "+t("Mon profil") }]) };
+  if((o.avants||[]).length) P.push({ k:"r_modifier", l:"✏️ "+lb(t("Modifier un duel engagé")) });
+  if((o.lives||[]).length) P.push({ k:"r_direct", l:"🔴 "+lb(t("Suivre mes matchs en direct")) });
+  if(o.carriere && !pref) P.push({ k:"r_saison", l:"📊 "+t("Comprendre ma saison") });
+  return { P, phrase };
 }
-function aqLigueAction(){   // la ligue qui attend une action (même ordre que l'Accueil)
+function aqLigueActions(){   // les ligues qui attendent une action (même ordre que l'Accueil)
   const ST=typeof ligueTodoStatuts==="function" ? ligueTodoStatuts() : {};
   const A=(homeTodo||[]).filter(x=>x && x.lg && x.kind!=="declencher" && ST[x.kind]);
   const u=x=>ST[x.kind].state==="urgent";
   A.sort((a,b)=> (u(a)!==u(b)) ? (u(a)?-1:1) : ((a.deadline||9e15)-(b.deadline||9e15)));
-  return A[0] || null;
+  return A.map(x=>Object.assign({ urgent:u(x) }, { x }));
 }
-function aqLigues(){
-  const mes=(myLeagues||[]).filter(m=>m && m.lg && m.lg.status!=="done");
-  if(!mes.length) return { q:t("Tu n'as pas encore de ligue. Que veux-tu faire ?"), L:[{ k:"lg_creer", l:"➕ "+t("Créer une ligue") }, { k:"lg_rejoindre", l:"🔑 "+t("Rejoindre une ligue (code)") }, { k:"lg_comment", l:"📖 "+t("Comment marche une ligue") }].concat(AQ.depuisJeu ? [{ k:"depart", l:"↩️ "+t("Autre chose") }] : []) };
-  const a=aqLigueAction(), now=Date.now(), P=[], run=mes.filter(m=>m.lg.status==="running");
-  if(a && ["resultats","coulisses","prepdeclencher","treve","trevedeclencher"].includes(a.kind)) P.push({ k:"lg_decouvrir", l:"🎁 "+t("Découvrir mon résultat"), x:a });
-  if(a && ["pronos","choix","prep","trevebid"].includes(a.kind)) P.push({ k:"lg_pronos", x:a, l:a.kind==="prep" ? "🎯 "+t("Préparer ma ligue") : a.kind==="trevebid" ? "🃏 "+t("Mes enchères de trêve") : "🎯 "+t("Faire mes pronos") });
+function aqActionsLigues(pref){
+  const mes=(myLeagues||[]).filter(m=>m && m.lg && m.lg.status!=="done"), P=[];
+  if(!mes.length) return { P:[{ k:"lg_creer", l:"➕ "+t("Créer une ligue") }, { k:"lg_rejoindre", l:"🔑 "+t("Rejoindre une ligue (code)") }], vide:true };
+  const plusieurs=mes.length>1, nom=lg=>(pref || plusieurs) ? "🏆 "+esc(lg.name)+" · " : "", now=Date.now(), run=mes.filter(m=>m.lg.status==="running");
+  aqLigueActions().forEach(({x, urgent})=>{
+    if(["resultats","coulisses","prepdeclencher","treve","trevedeclencher"].includes(x.kind)) P.push({ k:"lg_decouvrir", u:true, x, l:"🎁 "+nom(x.lg)+t("Découvrir mon résultat") });
+    else if(["pronos","choix","prep","trevebid"].includes(x.kind)) P.push({ k:"lg_pronos", u:true, x, l:(urgent ? "⏰ " : "🎯 ")+nom(x.lg)+(x.kind==="prep" ? t("Préparer ma ligue") : x.kind==="trevebid" ? t("Mes enchères de trêve") : t("Faire mes pronos")) });
+  });
   const D=m=>{ const d=NV_DUELS[m.lg.id]; return d && d.duel && d.day===(m.lg.current_day|0) ? d : null; };
-  const modif=run.find(m=>{ const d=D(m); if(!d || !d.parie) return false; const t0=duelDeadline(d.duel, m.lg); return !!(t0 && now<t0); });
-  if(modif) P.push({ k:"lg_modifier", l:"✏️ "+t("Modifier mes pronos"), m:modif });
-  const live=run.find(m=>{ const d=D(m); return !!(d && d.parie && m.lg.data_mode==="real" && Array.isArray(d.duel.fixtures) && d.duel.fixtures.some(f=>f && !f.canceled && matchEtat(f)==="encours")); });
-  if(live) P.push({ k:"lg_direct", l:"🔴 "+t("Suivre mes matchs en direct"), m:live });
-  const jouee=m=>(m.lg.current_day|0)>0, res=(a && mes.find(m=>m.lg.id===a.lg.id && jouee(m))) || run.find(jouee) || mes.find(jouee);
-  if(res) P.push({ k:"lg_resultats", l:"📊 "+t("Résultats et classement"), m:res });
-  return { q:t("Que veux-tu faire dans tes ligues ?"), L:aqCouper(P, [{ k:"lg_autre_ligue", l:"➕ "+t("Créer ou rejoindre une autre ligue") }, { k:"lg_comment", l:"📖 "+t("Comment marche une ligue") }]) };
+  run.filter(m=>{ const d=D(m); if(!d || !d.parie) return false; const t0=duelDeadline(d.duel, m.lg); return !!(t0 && now<t0); }).forEach(m=>P.push({ k:"lg_modifier", m, l:"✏️ "+nom(m.lg)+t("Modifier mes pronos") }));
+  run.filter(m=>{ const d=D(m); return !!(d && d.parie && m.lg.data_mode==="real" && Array.isArray(d.duel.fixtures) && d.duel.fixtures.some(f=>f && !f.canceled && matchEtat(f)==="encours")); }).forEach(m=>P.push({ k:"lg_direct", m, l:"🔴 "+nom(m.lg)+t("Suivre mes matchs en direct") }));
+  const jouee=m=>(m.lg.current_day|0)>0, ici=S.leagueId ? mes.find(m=>m.lg.id===S.leagueId && jouee(m)) : null, res=ici || run.find(jouee) || mes.find(jouee);
+  if(res) P.push({ k:"lg_resultats", m:res, l:"📊 "+nom(res.lg)+t("Résultats et classement") });
+  return { P };
+}
+function aqAutres(ctx){
+  const L=[{ k:"a_profil", l:"👤 "+t("Mon profil") }];
+  if(typeof capNatif==="function" && capNatif()) L.push({ k:"a_notifs", l:"🔔 "+t("Mes notifications") });
+  const rOk=typeof nvRushOk==="function" && nvRushOk(), o=rOk && typeof nvRushMode==="function" ? nvRushMode("reel") : null;
+  if(o && o.carriere) L.push({ k:"r_carriere", l:"🏆 "+t("Ma carrière Rush") });
+  if(rOk && ctx!=="ligues") L.push({ k:"r_defis", l:"🏅 "+t("Mes défis Rush") });
+  if(ctx!=="rush" && (myLeagues||[]).some(m=>m && m.lg && m.lg.status!=="done")) L.push({ k:"lg_autre_ligue", l:"➕ "+t("Créer ou rejoindre une ligue") });
+  L.push({ k:"a_options", l:"💎 "+t("Options") });
+  return L;
+}
+function aqVisiteDispo(ctx){ if(ctx==="rush") return true; return aideEtapesVisite().length>0; }
+function aqPanneau(){
+  const ctx=aqCtx(); let P=[], q="";
+  if(ctx==="rush"){ const R=aqActionsRush(false); P=R.P; q=R.phrase; }
+  else if(ctx==="ligues"){ const G=aqActionsLigues(false); P=G.P; if(G.vide) q=t("Tu n'as pas encore de ligue. Que veux-tu faire ?"); }
+  else {   // Accueil : Rush et Ligues mélangés, urgentes d'abord
+    const R=(typeof nvRushOk==="function" && nvRushOk()) ? aqActionsRush(true) : { P:[{ k:"r_decouvrir_rush", l:"⚡ "+t("Découvrir Rush") }] }, G=aqActionsLigues(true);
+    const T=R.P.concat(G.P); P=T.filter(x=>x.u).concat(T.filter(x=>!x.u));
+    if(R.phrase && !R.P.length) q=t("Que veux-tu faire ?")+`<div class="aq-info">${R.phrase}</div>`;
+  }
+  const bas=[];
+  if(aqVisiteDispo(ctx)) bas.push({ k:"visite", l:"❓ "+t("Comment marche cette page") });
+  bas.push({ k:"tuto", l:"📖 "+t("Le tuto du jeu") });
+  return { q:q || t("Que veux-tu faire ?"), L:aqCouper(P, aqAutres(ctx)), bas };
 }
 function aqAfficher(Q){
-  aqFermer(); AQ.cur=Q.L;
+  aqFermer(); AQ.cur=Q.L.concat(Q.bas||[]); AQ.vue=aqVueSig();
   const st=aideLire(), p=document.createElement("div"); p.id="aideQuestions"; p.className="aide-bulle aide-questions";
+  const n=Q.L.length;
   p.innerHTML=`<span class="aide-av"><img src="${AIDE_IMG}" alt=""></span><div class="aide-txt"><div class="aq-q">${Q.q}</div>`
     +Q.L.map((c,i)=>`<button type="button" class="aq-choix" data-aq="${c.k}" onclick="aqChoisir(${i})">${c.l}</button>`).join("")
+    +((Q.bas||[]).length ? `<div class="aq-bas">`+Q.bas.map((c,i)=>`<button type="button" class="aq-choix aq-sec" data-aq="${c.k}" onclick="aqChoisir(${n+i})">${c.l}</button>`).join("")+`</div>` : "")
     +`<button type="button" class="aq-coupe" id="aqCouper" onclick="aqFermer();aideBascule()">${st.on ? "🔕 "+t("Couper mes conseils") : "🔔 "+t("Reprendre mes conseils")}</button></div>`
     +`<button type="button" class="aide-x" onclick="aqFermer()" aria-label="${t("Fermer")}">×</button>`;
   document.body.appendChild(p);
@@ -30744,43 +30826,99 @@ function aqAfficher(Q){
 function aideQuestion(){
   if(!aideOk()) return;
   if(document.getElementById("aideQuestions")){ aqFermer(); return; }
-  AQ.depuisJeu=true;
-  if(S.view==="rush") return aqAfficher(aqRush());
-  if(S.leagueId || ["home","create","join","game","results","standings"].includes(S.view)) return aqAfficher(aqLigues());
-  aqAfficher(aqDepart());
+  AQ.base=aqPanneau(); aqAfficher(AQ.base);
 }
+// R7 : toucher ailleurs (page de l'app ou cadre Rush) ou changer de page ferme le panneau
+document.addEventListener("click", e=>{ try{ const p=document.getElementById("aideQuestions"); if(!p) return;
+  if(e.target && e.target.closest && (e.target.closest("#aideQuestions") || e.target.closest("#aideMaestro"))) return; aqFermer(); }catch(x){} }, true);
+window.addEventListener("blur", ()=>{ setTimeout(()=>{ try{ if(document.activeElement && document.activeElement.tagName==="IFRAME") aqFermer(); }catch(x){} }, 0); });
 function aqGuider(quoi, o){   // guidage demandé, hors Rush (Rush : message au paquet)
   AIDE.guide=Object.assign({ quoi, t:Date.now(), vus:{}, force:false, vu:0, vide:0 }, o||{}); AIDE.vueCle=null; AIDE.e=null; aideNettoyer();
 }
+function aqRushGuide(quoi){ AIDE.guide=null; AIDE.rushGuide=quoi; if(S.view!=="rush") openRush(); else aideRushEnvoyer(true); }
 function aqChoisir(i){
   const c=AQ.cur[i]; if(!c) return;
-  if(c.k==="depart") return aqAfficher(aqDepart());
-  if(c.k==="rush"){ AQ.depuisJeu=false; return aqAfficher(aqRush()); }
-  if(c.k==="ligues"){ AQ.depuisJeu=false; return aqAfficher(aqLigues()); }
-  if(c.k==="autre") return aqAfficher({ q:t("Autre chose :"), L:c.sous });
-  if(c.k==="r_jouer" && c.comb && AQ.depuisJeu) return aqAfficher({ q:t("Un match seul ou un combiné ?"), L:[{ k:"r_seul", l:"⚡ "+t("Un match seul") }, { k:"r_comb", l:"🔗 "+t("Un combiné") }] });
+  if(c.k==="retour") return aqAfficher(AQ.base || aqPanneau());
+  if(c.k==="autre") return aqAfficher({ q:t("Autre chose :"), L:c.sous.concat([{ k:"retour", l:"↩️ "+t("Retour") }]) });
+  if(c.k==="r_jouer" && c.comb) return aqAfficher({ q:t("Un match seul ou un combiné ?"), L:[{ k:"r_seul", l:"⚡ "+t("Un match seul") }, { k:"r_comb", l:"🔗 "+t("Un combiné") }, { k:"retour", l:"↩️ "+t("Retour") }] });
+  if(c.k==="tuto" && aqCtx()==="accueil" && typeof nvRushOk==="function" && nvRushOk()) return aqAfficher({ q:t("Quel tuto ?"), L:[{ k:"tuto_rush", l:"⚡ "+t("Le tuto Rush") }, { k:"tuto_ligues", l:"🏆 "+t("Le tuto Ligues") }, { k:"retour", l:"↩️ "+t("Retour") }] });
   aqFermer();
-  const R={ r_decouvrir:"decouvrir", r_jouer:"jouer_seul", r_seul:"jouer_seul", r_comb:"jouer_combine", r_modifier:"modifier", r_direct:"direct", r_saison:"saison", r_defis:"defis", r_profil:"profil" };
-  if(R[c.k]){ AIDE.guide=null; AIDE.rushGuide=R[c.k]; if(S.view!=="rush") openRush(); else aideRushEnvoyer(true); return; }
-  if(c.k==="a_profil"){ aqGuider("a_profil"); openSettings(); return; }
-  if(c.k==="a_notifs"){ aqGuider("a_notifs"); openSettings(); return; }
-  if(c.k==="a_regles"){ AIDE.guide=null; openRulesFull(); return; }
+  const R={ r_decouvrir:"decouvrir", r_jouer:"jouer_seul", r_seul:"jouer_seul", r_comb:"jouer_combine", r_modifier:"modifier", r_direct:"direct", r_saison:"saison", r_defis:"defis", r_carriere:"profil" };
+  if(R[c.k]) return aqRushGuide(R[c.k]);
+  if(c.k==="r_decouvrir_rush"){ AIDE.guide=null; openRush(); return; }
+  if(c.k==="visite"){ if(aqCtx()==="rush") return aqRushGuide("visite"); aqGuider("visite", { force:true }); aideMaj(); return; }
+  if(c.k==="tuto" || c.k==="tuto_rush" || c.k==="tuto_ligues"){ AIDE.guide=null; const j=c.k==="tuto_rush" ? "rush" : c.k==="tuto_ligues" ? "ligues" : (aqCtx()==="rush" ? "rush" : "ligues"); if(j==="ligues") aideTutoVu("ligues"); openTuto2(j); return; }
+  if(c.k==="a_profil"){ aqGuider("a_profil"); openProfil(); return; }   // R1 : la vraie page profil (pseudo, avatar…)
+  if(c.k==="a_notifs"){ aqGuider("a_notifs"); openProfil(); return; }
   if(c.k==="a_options"){ AIDE.guide=null; nvOuvrirBoutique(); return; }
-  if(c.k==="lg_comment"){ AIDE.guide=null; aideTutoVu("ligues"); openTuto2("ligues"); return; }
   if(c.k==="lg_creer" || c.k==="lg_rejoindre" || c.k==="lg_autre_ligue"){ aqGuider(c.k, { force:true }); goAccueil(); render(); return; }
   const lid=x=>x.lg.id, pid=x=>x.pid;
   if(c.k==="lg_decouvrir"){ const x=c.x, fn=x.kind==="resultats" ? openLeagueDecouvrir : (x.kind==="coulisses" || x.kind==="prepdeclencher") ? openLeagueCoulisses : openLeague; AIDE.guide=null; fn(lid(x), pid(x)); return; }
   if(c.k==="lg_pronos"){ aqGuider("lg_pronos", { force:true, vus:{ L12:1 } }); openLeague(lid(c.x), pid(c.x)); return; }
-  if(c.k==="lg_modifier"){ aqGuider("lg_modifier", { force:true }); openLeague(lid(c.m), pid(c.m)); return; }
+  if(c.k==="lg_modifier"){ aqGuider("lg_modifier", { force:true, vus:{ L12:1 } }); openLeague(lid(c.m), pid(c.m)); return; }
   if(c.k==="lg_direct"){ aqGuider("lg_direct", { force:true, vus:{ L13a:1, L13b:1, L13c:1, L14:1 } }); openLeagueResultats(lid(c.m), pid(c.m)); render(); return; }
   if(c.k==="lg_resultats"){ aqGuider("lg_resultats", { force:true, vus:{ L13a:1, L13c:1, L13d:1, L16a:1, L16b:1 } }); openLeagueResultats(lid(c.m), pid(c.m)); render(); return; }
+}
+// Visite de la page (app) : les boutons de l'écran affiché, un à un ; seulement ceux présents
+function aideEtapesVisite(){
+  const V=[], add=(sel, txt)=>{ if(document.querySelector(sel)) V.push({ sel, txt }); };
+  if(S.view==="accueil"){
+    add("#v2AFaire", "👉 "+t("Ici, ce qui t'attend aujourd'hui : touche une ligne pour y aller directement."));
+    add("#v2RushDecouvrir, #v2RushJouer", "⚡ "+t("Ton bloc Rush : ta saison de duels, un match à la fois contre un autre joueur."));
+    add("#qgCreer, [onclick^=\"openLeague(\"]", "🏆 "+t("Tes ligues entre amis : touche une ligue pour l'ouvrir."));
+  } else if(S.view==="home" && !S.leagueId){
+    add("[onclick^=\"openLeague(\"]", "🏆 "+t("Tes ligues : touche-en une pour faire tes pronos ou voir les résultats."));
+    add("#qgCreer", "➕ "+t("<b>Créer</b> : ta propre ligue, avec tes amis ou en solo."));
+    add("#qgRejoindre", "🔑 "+t("<b>Rejoindre</b> : la ligue d'un ami, avec son code."));
+  } else if(S.view==="profil"){
+    add("#profilMoi", "👤 "+t("Ton profil : ton pseudo et ton avatar. Touche une ligne pour la changer."));
+    add("#aideNotifRow", "🔔 "+t("Tes notifications : le bouton à droite les active ou ouvre leurs réglages."));
+    add("#nvProfilBoutique", "💎 "+t("Les options : pour jouer plus, ou débloquer des statistiques."));
+  } else if(S.leagueId && S.view==="game"){
+    add(".a2-pronos-odds-btn", "🎯 "+t("Touche le résultat que tu prévois pour chaque match : une équipe, ou <b>N</b> pour un nul."));
+    add(".a2-pronos-stake-field input", "💰 "+t("Ta mise sur ce match : si ton prono passe, tu gagnes ta mise × la cote."));
+    add(".a2-pronos-cap-btn", "⭐ "+t("Ton match favori : son gain compte double."));
+    add('.cardchip[onclick^="selCard("]', "🃏 "+t("Tes bonus : touche-en un pour voir ce qu'il fait, puis le jouer sur cette journée."));
+    add("#betSubmit", "✅ "+t("Ce bouton enregistre tes pronos. Tu peux les modifier jusqu'à la clôture."));
+  } else if(S.leagueId && S.view==="results"){
+    add("#resMonDuel", "⚔️ "+t("Ton duel de la journée : tes matchs et ceux de ton adversaire, avec ce que chacun gagne."));
+  } else if(S.leagueId && S.view==="standings"){
+    add(".a2-rank-row.me", "🏆 "+t("Ta place au classement. Touche tes points pour voir d'où ils viennent."));
+  }
+  if(S.leagueId) add(".navtab", "📑 "+t("Les onglets de ta ligue : pronos, résultats et classement."));
+  return V;
+}
+function aideEtapeVisite(){
+  const g=AIDE.guide; if(!g || g.quoi!=="visite") return null;
+  if(!g.V){ g.V=aideEtapesVisite(); g.sig=aqVueSig(); }
+  if(g.sig!==aqVueSig()){ AIDE.guide=null; return null; }   // parti ailleurs : abandon silencieux
+  const i=g.V.findIndex((v,j)=>!g.vus["V"+j] && document.querySelector(v.sel));
+  if(i>=0) return { ligue:true, cle:"V"+i, cibles:[g.V[i].sel], ok:true, txt:g.V[i].txt };
+  return { ligue:true, cle:"Vfin", bas:true, txt:"👍 "+t("Voilà pour cette page ! Et maintenant ?"), choix:[{ l:"👉 "+t("Voir ce que je peux faire"), panneau:true }, { l:"👍 "+t("C'est bon, merci") }] };
+}
+// Bulle de fin de guidage : choix de la suite
+function aideFinChoix(i){
+  const e=AIDE.e, c=e && e.choix && e.choix[i]; AIDE.guide=null; AIDE.vueCle=null; aideNettoyer();
+  if(c && c.panneau){ setTimeout(aideQuestion, 0); return; }
+  if(c && c.k){ AQ.cur=[c]; aqChoisir(0); return; }
+  aideMaj();
+}
+// Fin d'un guidage Pronos / Modifier (Ligues) : pronos enregistrés → confirmation + suite
+function aideFinLigue(){
+  const g=AIDE.guide; if(!g || (g.quoi!=="lg_pronos" && g.quoi!=="lg_modifier") || !g.vus.L10e || !document.querySelector(".submitted-head") || !S.leagueId) return null;
+  const m=(myLeagues||[]).find(x=>x && x.lg && x.lg.id===S.leagueId), L=[];
+  if(m) L.push({ l:"✏️ "+t("Voir comment les modifier"), k:"lg_modifier", m });
+  if(m && (m.lg.current_day|0)>0) L.push({ l:"📊 "+t("Résultats et classement"), k:"lg_resultats", m });
+  L.push({ l:"👍 "+t("C'est bon, merci") });
+  return { ligue:true, cle:"Gfin", bas:true, txt:"✅ "+(g.quoi==="lg_modifier" ? t("Tes pronos sont modifiés !") : t("Tes pronos sont enregistrés ! Tu peux les modifier jusqu'à la clôture.")), choix:L };
 }
 // Étapes du guidage demandé sur les pages hors ligue ouverte (Profil, page Ligues)
 function aideEtapeGuide(){
   const g=AIDE.guide, q=x=>document.querySelector(x), E=o=>Object.assign({ ligue:true }, o); if(!g) return null;
-  if(S.view==="settings"){
+  if(S.view==="profil" || S.view==="settings"){   // R1 (revue 22/12) : la vraie page profil
     if(g.quoi==="a_notifs" && !aideLVu("G1") && q("#aideNotifRow")) return E({ cle:"G1", cibles:["#aideNotifRow"], ok:true, txt:"🔔 "+t("Tes notifications : le bouton à droite les active ou ouvre leurs réglages.") });
-    if(g.quoi==="a_profil" && !aideLVu("G1")) return E({ cle:"G1", bas:true, ok:true, txt:"👤 "+t("Ton profil : ton pseudo, ton avatar et tes réglages. Touche une ligne pour la changer.") });
+    if(g.quoi==="a_profil" && !aideLVu("G1")) return E(q("#profilMoi") ? { cle:"G1", cibles:["#profilMoi"], ok:true, txt:"👤 "+t("Ton profil : ton pseudo, ton avatar et tes réglages. Touche une ligne pour la changer.") }
+      : { cle:"G1", bas:true, ok:true, txt:"👤 "+t("Ton profil : ton pseudo, ton avatar et tes réglages. Touche une ligne pour la changer.") });
     return null;
   }
   if(S.view==="home" && !S.leagueId){
@@ -30847,6 +30985,7 @@ window.addEventListener("message", e=>{
     if(!aideOk() || !RT.fenetre || e.source!==RT.fenetre || e.origin!=="null") return;
     const d=e.data; if(!d || typeof d!=="object" || Array.isArray(d) || d.canal!==RUSH_TEST_CANAL || d.v!==1) return;
     if(d.type==="capacites" || d.type==="aide_demande"){ AIDE.rushPret=RT.fenetre; setTimeout(()=>aideRushEnvoyer(true), 0); return; }
+    if(d.type==="aide_panneau"){ setTimeout(()=>{ if(!document.getElementById("aideQuestions")) aideQuestion(); }, 0); return; }   // ⟦AIDE-REFONTE⟧ fin de visite Rush
     if(d.type!=="aide_vu" || typeof d.cle!=="string" || !AIDE_RCLE.test(d.cle)) return;
     const o=aideLire(), L=Array.isArray(o.vusRush) ? o.vusRush.slice() : [];
     if(L.indexOf(d.cle)<0){ L.push(d.cle); o.vusRush=L.slice(-40); aideEcrire(o); }
@@ -31019,7 +31158,7 @@ function afrPasse(motif){
     afrRegler(e); e.decouvert=true; });
 }
 function afrScenario(sc){
-  Object.assign(AFR, { sc, n:0, eng:[], comb:{}, aff:[], jour:0, nf:0, focus:null });
+  Object.assign(AFR, { sc, n:AFR.n||0, eng:[], comb:{}, aff:[], jour:0, nf:0, focus:null });   // numéros jamais réutilisés d'un cas à l'autre (un duel « déjà vu » ne doit pas masquer le suivant)
   AFR.car={ reel:afrCar(), fictif:afrCar() }; AFR.R=[];
   if(sc==="finale"){ afrPasse("VLVLPLVLL"); AFR.jour=1; }
   AFR.R=AFR.R.concat(afrMatchsDuJour());
@@ -31114,10 +31253,11 @@ function afrAppel(fn, a){
       if(k==="semaine") return { ok:true, lignes:[] };
       if(k==="prefs") return { ok:true, rivaux:true, bilan:true };
       if(k==="badges") return { ok:true, badges:{} };
-      if(k==="fiche") return { ok:false, code:"indisponible" };
+      if(k==="fiche") return window.__afrFiche ? JSON.parse(JSON.stringify(window.__afrFiche)) : { ok:false, code:"indisponible" };   // bancs : window.__afrFiche
       return { ok:true, joueurs:[] }; }
     case "rush_defi": return afrDefi();
     case "rush_badges_de": return { ok:true, badges:[] };
+    case "rush_face_a_face": { const F=window.__afrFaf; return F ? JSON.parse(JSON.stringify(F)) : { ok:true, v:0, n:0, d:0, inclus:false, duels:[] }; }   // ⟦FACE-A-FACE⟧ (bancs : window.__afrFaf)
     case "rush_defis_directs": case "rush_a_ramener": return { ok:true, actif:false };
     default: return { ok:false, code:fn.indexOf("chambrage")===0 ? "indisponible" : "reessayer" };
   }
@@ -31179,6 +31319,92 @@ window.addEventListener("scroll", ()=>{ try{ aidePlacer(); }catch(e){} }, true);
 window.addEventListener("resize", ()=>{ try{ aidePlacer(); }catch(e){} });
 try{ if(window.visualViewport){ const vvP=()=>{ try{ aidePlacer(); }catch(e){} }; visualViewport.addEventListener("scroll", vvP); visualViewport.addEventListener("resize", vvP); } }catch(e){}   // ⟦AIDE-L-DOIGT⟧ 21/12
 document.addEventListener("focusin", ()=>{ try{ aidePlacer(); }catch(e){} }); document.addEventListener("focusout", ()=>{ setTimeout(()=>{ try{ aidePlacer(); }catch(e){} }, 50); });
+/* ⟦CLOCHE⟧ 22/12 (revue d'Hervé, R8 : « réservée à des infos sans action ») — 🔔 en haut, compte admin + testeurs v2 : badges et
+   montées / records des joueurs suivis, palmarès publié, chambrages reçus, nouveau joueur dans une de mes ligues (serveur :
+   tactizo_nouvelles, rush/sql/nouvelles). 7 jours, 20 au plus ; pastille = non lues depuis la dernière ouverture (gardé sur l'appareil).
+   Chaque ligne ouvre sa page : fiche du joueur (Rush), Palmarès › Records Rush onglet Mois, le duel chambré, la ligue.
+   Résultats, actions à faire et défis reçus restent sur l'Accueil. Lecture en échec → pas de cloche. */
+const CLO={ d:null, lu:0, charge:false, fiche:null, ficheAt:0 };
+function cloCle(){ return "tactizo-cloche-vu:"+(AUTH && AUTH.id || ""); }
+function cloVu(){ try{ return +localStorage.getItem(cloCle()) || 0; }catch(e){ return 0; } }
+function cloNonLues(){ const v=cloVu(); return (CLO.d||[]).filter(x=>Date.parse(x.at||"")>v).length; }
+async function cloCharger(force){
+  if(CLO.charge || !AUTH || (!force && Date.now()-CLO.lu<300000)) return;
+  CLO.charge=true; CLO.lu=Date.now();
+  let r=null; try{ const x=await db.rpc("tactizo_nouvelles",{ p_lang:lang==="en"?"en":"fr" }); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
+  CLO.charge=false; CLO.d=(r && r.ok===true && Array.isArray(r.liste)) ? r.liste.slice(0,20) : null; cloBadge();
+}
+function cloBadge(){
+  const b=document.getElementById("cloche"); if(!b) return;
+  const n=cloNonLues(), p=b.querySelector(".clo-n");
+  if(p){ p.textContent=n>9?"9+":String(n); p.hidden=!n; }
+  b.setAttribute("aria-label", n ? t("Nouvelles : {a} non lue(s)",{a:n}) : t("Nouvelles"));
+}
+function cloMaj(){
+  const ok=!!(AUTH && typeof v2Ok==="function" && v2Ok()) && Array.isArray(CLO.d);
+  let b=document.getElementById("cloche");
+  if(AUTH && typeof v2Ok==="function" && v2Ok()) cloCharger(false);
+  if(!ok){ if(b) b.remove(); return; }
+  const tb=document.querySelector("#topBar .topbtns"); if(!tb) return;
+  if(!b){
+    const h=`<button type="button" class="aide-badge" id="cloche" onclick="cloOuvrir()" style="position:relative;padding:4px 7px;font-size:17px;line-height:1" aria-label="${esc(t("Nouvelles"))}">🔔<span class="clo-n" hidden style="position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:#ef4444;color:#fff;font-size:10px;font-weight:800;line-height:16px;text-align:center;padding:0 3px"></span></button>`;
+    const m=document.getElementById("aideMaestro");
+    if(m && m.parentNode===tb) m.insertAdjacentHTML("afterend", h); else tb.insertAdjacentHTML("afterbegin", h);
+    b=document.getElementById("cloche");
+  }
+  cloBadge();
+}
+function cloMois(m){
+  try{ const [y,mo]=String(m).split("-").map(Number); return new Date(Date.UTC(y,mo-1,15)).toLocaleDateString(lang==="en"?"en-GB":"fr-FR",{ month:"long", year:"numeric" }); }catch(e){ return String(m||""); }
+}
+function cloQuand(at){
+  const d=new Date(at), h=(Date.now()-d.getTime())/3600000;
+  if(!(h>=0)) return ""; if(h<1) return t("à l'instant"); if(h<24) return t("il y a {a} h",{a:Math.floor(h)});
+  try{ return d.toLocaleDateString(lang==="en"?"en-GB":"fr-FR",{ weekday:"short", day:"numeric", month:"short" }); }catch(e){ return ""; }
+}
+function cloLigneTxt(x){
+  const ps=esc(x.pseudo||"?");
+  switch(x.type){
+    case "montee": return `⬆️ <b>${ps}</b> ${esc(t("monte en {a}",{a:x.div_nom||"?"}))}`;
+    case "record": return `🏔 <b>${ps}</b> ${esc(t(": nouveau record, {a}",{a:x.div_nom||"?"}))}`;
+    case "badge": return `🏅 <b>${ps}</b> ${esc(t("a relevé un défi de la semaine"))}`;
+    case "palmares": return `🏆 ${esc(t("Palmarès Rush de {a} publié",{a:cloMois(x.mois)}))}`;
+    case "chambrage": return `😏 <b>${ps}</b> : « ${esc(x.texte||"")} »`;
+    case "ligue_joueur": return `👋 <b>${esc((x.emoji?x.emoji+" ":"")+(x.nom||"?"))}</b> ${esc(t("a rejoint {a}",{a:x.ligue_nom||"?"}))}`;
+  }
+  return "";
+}
+function cloOuvrir(){
+  const L=(CLO.d||[]).filter(x=>cloLigneTxt(x)), v=cloVu();
+  try{ localStorage.setItem(cloCle(), String(Date.now())); }catch(e){}
+  infoModal("🔔", t("Nouvelles"), L.length ? `<div id="cloListe">${L.map((x,i)=>`<div class="clo-l" role="button" tabindex="0" data-type="${esc(x.type)}" onclick="cloAller(${i})" style="display:flex;gap:8px;align-items:flex-start;padding:9px 2px;border-top:${i?"1px solid rgba(255,255,255,.07)":"0"};cursor:pointer${Date.parse(x.at||"")>v?";font-weight:600":""}">
+      <div style="flex:1;text-align:left;line-height:1.35">${cloLigneTxt(x)}<div class="tiny muted" style="font-weight:400">${esc(cloQuand(x.at))}</div></div><span class="muted">›</span></div>`).join("")}</div>`
+    : `<div class="tiny muted" id="cloVide">${esc(t("Rien de neuf cette semaine."))}</div>`);
+  CLO.liste=L; cloBadge();
+}
+function cloAller(i){
+  const x=(CLO.liste||[])[i]; if(!x) return;
+  try{ if(document.getElementById("cardModal")) closeCardInfo(); }catch(e){}
+  if((x.type==="montee" || x.type==="record" || x.type==="badge") && RSV_UUID.test(String(x.joueur||""))){ CLO.fiche=String(x.joueur); CLO.ficheAt=Date.now(); cloFicheAttente(); return; }
+  if(x.type==="palmares"){ RPAL.at=Date.now(); rushPalmaresAttente(); return; }
+  if(x.type==="chambrage"){ RSV.force=true; chbOuvrirCible([{ source:x.source, ref:x.ref, nouveau:true }]).then(async ok=>{ if(!ok){ RSV.force=false; const l=await chbRecusLire(); if(l) chbRecusOuvrir(l); } }).catch(()=>{}); return; }
+  if(x.type==="ligue_joueur" && x.ligue){
+    q(db.from("players").select("id").eq("league_id",x.ligue).eq("user_id",AUTH.id).limit(1)).then(pl=>{ if(pl && pl[0]) openLeague(x.ligue, pl[0].id); }).catch(()=>{});
+  }
+}
+function cloFicheAttente(){   // Rush ouvert, iframe prête → « ouvrir_fiche » ; 15 s au plus
+  if(!CLO.fiche) return;
+  if(Date.now()-CLO.ficheAt>15000){ CLO.fiche=null; return; }
+  if(S.view!=="rush") openRush();
+  if(S.view==="rush" && RT.fenetre && document.getElementById("rushTestCadre") && !RT.chargement){
+    const id=CLO.fiche; CLO.fiche=null;
+    try{ RT.fenetre.postMessage({ canal:RUSH_SERVEUR_CANAL, type:"ouvrir_fiche", id }, "*"); }catch(e){}
+    return;
+  }
+  setTimeout(cloFicheAttente, 300);
+}
+setInterval(()=>{ try{ cloMaj(); }catch(e){} }, 1000);
+document.addEventListener("visibilitychange", ()=>{ try{ if(document.visibilityState==="visible") CLO.lu=Math.min(CLO.lu, Date.now()-240000); }catch(e){} });
 setInterval(()=>{ try{ if(aideOk() || AIDE.doigt || document.getElementById("aideBulle")) aideMaj(); }catch(e){} }, 1000);
 document.addEventListener("click", ev=>{ try{ const e=AIDE.e; if(!e || !e.ligue || !e.toucher || !ev.target || !ev.target.closest) return;   // ⟦AIDE-LIGUES⟧
   if((AIDE.doigts||[]).some(o=>o.cible===ev.target || o.cible.contains(ev.target)) || (e.zone && ev.target.closest(e.zone))){ aideLMarquer(e.cle); setTimeout(()=>{ try{ aideMaj(); }catch(x){} }, 0); } }catch(x){} }, true);
