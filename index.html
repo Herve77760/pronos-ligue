@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.116";
+const APP_VERSION = "v8.557.117";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -6134,6 +6134,7 @@ const EN={
   "Le Maestro":"The Maestro",
   "Une ligue t'attend ! <b>À toi de jouer.</b>":"A league is waiting for you! <b>Your turn.</b>",
   "Plus de ligue en cours. <b>Il est temps de repartir au combat !</b>":"No league in progress right now. <b>Time to get back in the fight!</b>",
+  "Crée ta première ligue ou rejoins celle d'un pote !":"Create your first league or join a friend's!",
   "Tu as des actions en attente. <b>À toi de jouer !</b>":"You have pending actions. <b>Your move!</b>",
   "Les enchères sont ouvertes. <b>Fais tes choix.</b>":"The auction is open. <b>Make your picks.</b>",
   "Tu as <b>{n} décisions</b> à prendre.":"You have <b>{n} decisions</b> to make.",
@@ -12642,6 +12643,7 @@ function computeMaestroMood(){
     const hasActiveLeague=(myLeagues||[]).some(m=>m.lg && m.lg.status!=="done");
     const dejaJoue=!!(myLeagues && myLeagues.length);
     if(!hasActiveLeague && dejaJoue) msgKey="noleague";
+    else if(!dejaJoue && Array.isArray(myLeagues)) msgKey="first";   // 22/12 (texte validé par Hervé) : compte qui n'a JAMAIS eu de ligue → l'inviter à créer ou rejoindre
   }
   // ⚠️ v8.414 — aucun voyant exploitable (compte neuf, ou tous ⚪) → T4 neutre, jamais un repli
   // optimiste : l'absence d'information n'est pas un signal positif. Le garde-fou reste appliqué
@@ -12664,6 +12666,56 @@ async function loadMaestroMood(){
   maestroMoodLoaded=true;
   render();
 }
+/* ⟦TEXTES-IMAGES⟧ 22/12 (audit d'Hervé « parfois c'est écrit en petit », page avant/après audits/textes-images-2026-12-22) :
+   chaque texte posé SUR une image (bulle du Maestro, cartes Pronos, Résultats, Classement, Stats, panneau QG) grandit autant que
+   son cadre le permet — au plus +30 %, jamais plus petit, jamais hors du cadre, jamais un mot coupé en deux (marge de sécurité 5 %).
+   Mesure identique à celle de l'audit. Relancé à chaque changement d'écran (MutationObserver sur #root, une fois par image),
+   au redimensionnement et quand les polices sont prêtes ; un cadre déjà ajusté au même texte et à la même largeur est sauté. */
+const TXI_BOX='.a2-maestro-mood-bubble,.a2-qg-panel,.a2-maestro-pronos-box,.a2-maestro-valide-box,.a2-res-box,.a2-classement-box,.a2-stats-box';
+function txiAjuster(racine){
+  try{
+    const boites=[...(racine||document).querySelectorAll(TXI_BOX)];
+    for(const b of boites){
+      const R0=b.getBoundingClientRect(); if(R0.width<20 || b.offsetParent===null) continue;
+      const tx=b.textContent.replace(/\d/g,"0"), sig=tx.length+"|"+tx.slice(0,120)+"|"+Math.round(R0.width);   // chiffres neutralisés : un compte à rebours ne relance pas la mesure chaque seconde (marge de 5 %)
+      if(b.dataset.txi===sig) continue;
+      // retour à la taille d'origine avant de mesurer (sinon un texte remplacé sur place hériterait de l'agrandissement)
+      b.querySelectorAll("[data-txi-fs]").forEach(e=>{ e.style.fontSize=e.dataset.txiFs; delete e.dataset.txiFs; });
+      if(b.dataset.txiFs!=null){ b.style.fontSize=b.dataset.txiFs; delete b.dataset.txiFs; }
+      const feuilles=[...b.querySelectorAll("*")].concat([b]).filter(e=>[...e.childNodes].some(n=>n.nodeType===3 && n.textContent.trim()));
+      if(!feuilles.length){ b.dataset.txi=sig; continue; }
+      const base=feuilles.map(e=>[e, e.style.fontSize, parseFloat(getComputedStyle(e).fontSize)]);
+      const tronque=()=>[b,...b.querySelectorAll("*")].some(e=>{ const cs=getComputedStyle(e); return (cs.overflow==="hidden"||cs.webkitLineClamp!=="none"||cs.textOverflow==="ellipsis") && (e.scrollHeight>e.clientHeight+1 || e.scrollWidth>e.clientWidth+1); });
+      const zoneTexte=()=>{ const r=document.createRange(); r.selectNodeContents(b); const rs=[...r.getClientRects()].filter(x=>x.width>0.5); if(!rs.length) return null; return {top:Math.min(...rs.map(x=>x.top)), bot:Math.max(...rs.map(x=>x.bottom))}; };
+      const interieur=()=>{ const cs=getComputedStyle(b), R=b.getBoundingClientRect(), pt=parseFloat(cs.paddingTop)||0, pb=parseFloat(cs.paddingBottom)||0, mhs=cs.minHeight;
+        const mh=/%$/.test(mhs) ? (b.offsetParent ? b.offsetParent.clientHeight*parseFloat(mhs)/100 : 0) : (parseFloat(mhs)||0);
+        const h=(b.classList.contains("a2-maestro-mood-bubble") && mh) ? mh : R.height; return {top:R.top+pt, bot:R.top+h-pb}; };
+      const motCoupe=()=>{ const w=document.createTreeWalker(b, NodeFilter.SHOW_TEXT); let n; while((n=w.nextNode())){ const tx=n.textContent, re=/\S+/g; let m;
+        while((m=re.exec(tx))){ const r=document.createRange(); r.setStart(n,m.index); r.setEnd(n,m.index+m[0].length); const tops=new Set([...r.getClientRects()].filter(x=>x.width>0.5).map(x=>Math.round(x.top))); if(tops.size>1) return true; } } return false; };
+      const ok=()=>{ if(tronque() || motCoupe()) return false; const T=zoneTexte(), I=interieur(); return !T || (T.bot<=I.bot+0.5 && T.top>=I.top-2); };
+      const poser=k=>base.forEach(([e,_,px])=>{ e.style.fontSize=(px*k)+"px"; });
+      const remettre=()=>base.forEach(([e,st])=>{ e.style.fontSize=st; });
+      let kmax=1;
+      if(ok()){ for(let k=1.05; k<=1.351; k+=0.05){ poser(k); if(!ok()) break; kmax=+k.toFixed(2); } }
+      const ka=Math.min(1.30, Math.max(1, kmax-0.05));
+      if(ka>1.001){ base.forEach(([e,st,px])=>{ e.dataset.txiFs=st; e.style.fontSize=(px*ka)+"px"; }); if(!ok()){ remettre(); base.forEach(([e])=>{ delete e.dataset.txiFs; }); } }
+      else remettre();
+      b.dataset.txi=sig;
+    }
+  }catch(e){}
+}
+let txiPlanifie=false;
+function txiPlanifier(){ if(txiPlanifie) return; txiPlanifie=true; requestAnimationFrame(()=>{ txiPlanifie=false; txiAjuster(document); }); }
+(function txiBrancher(){
+  try{
+    const root=document.getElementById("root") || document.body;
+    new MutationObserver(txiPlanifier).observe(root, { childList:true, subtree:true, characterData:true });
+    window.addEventListener("resize", ()=>{ document.querySelectorAll("[data-txi]").forEach(b=>{ delete b.dataset.txi; }); txiPlanifier(); });
+    if(document.fonts && document.fonts.ready) document.fonts.ready.then(()=>{ document.querySelectorAll("[data-txi]").forEach(b=>{ delete b.dataset.txi; }); txiPlanifier(); });
+    document.addEventListener("load", e=>{ if(e.target && e.target.tagName==="IMG" && e.target.closest && e.target.parentElement && e.target.parentElement.querySelector(TXI_BOX)){ e.target.parentElement.querySelectorAll("[data-txi]").forEach(b=>{ delete b.dataset.txi; }); txiPlanifier(); } }, true);
+  }catch(e){}
+})();
+
 function maestroHeroHTML(){
   // Avant le premier chargement (maestroMood===null) : palier 5 par défaut (même valeur que la
   // baseline "0 journée"/"aucune ligue") — TOUJOURS une vraie image du Maestro, jamais d'emoji de
@@ -12677,7 +12729,8 @@ function maestroHeroHTML(){
   const calmMsg = tier<=2 ? t("Rien à faire dans l'immédiat, <b>mais reste sur tes gardes.</b>")
     : tier<=4 ? t("Rien à faire dans l'immédiat.")
     : t("Tout est sous contrôle. <b>Pour l'instant.</b>");
-  const msg = mood.msgKey==="noleague" ? t("Plus de ligue en cours. <b>Il est temps de repartir au combat !</b>")
+  const msg = mood.msgKey==="first" ? t("Crée ta première ligue ou rejoins celle d'un pote !")
+    : mood.msgKey==="noleague" ? t("Plus de ligue en cours. <b>Il est temps de repartir au combat !</b>")
     : mood.msgKey==="many" ? t("Tu as <b>{n} décisions</b> à prendre.",{n:mood.msgN})
     : mood.msgKey==="actions" ? t("Tu as des actions en attente. <b>À toi de jouer !</b>")
     : mood.msgKey==="enchere" ? t("Les enchères sont ouvertes. <b>Fais tes choix.</b>")
@@ -13904,7 +13957,7 @@ function openRush(){ if(!rushOngletActif()) return; const deja=S.view==="rush"; 
   /* ⟦RUSH-ONGLET-QG⟧ 20/12 (Hervé : sur la fiche d'un joueur → Accueil → onglet Rush, « ça m'a ouvert cette fiche du joueur ») : testeurs v2 —
      l'onglet Rush touché depuis une autre page ramène au QG, fenêtres fermées (ordre « ouvrir accueil » du paquet). Une demande précise
      (lien, carte de l'Accueil) passe après et garde la main. */
-  try{ if(!deja && typeof v2Ok==="function" && v2Ok() && RT.fenetre && document.getElementById("rushTestCadre") && !RT.chargement && !RT.ouvrirApres && !(typeof RSV!=="undefined" && RSV.lien)) rushEnvoyerOuvrir("accueil"); }catch(e){} }
+  try{ if(!deja && typeof v2Ok==="function" && v2Ok() && RT.fenetre && document.getElementById("rushTestCadre") && !RT.chargement && !RT.ouvrirApres && !(typeof RSV!=="undefined" && RSV.lien) && !(typeof CLO!=="undefined" && CLO.fiche)) rushEnvoyerOuvrir("accueil"); }catch(e){} }   /* 22/12 : cloche → fiche d'un joueur, Rush déjà chargé : plus d'ordre « accueil » juste avant « ouvrir_fiche » (il refermait la fiche → QG) */
 function viewRush(){ return `<div class="rt-place" aria-hidden="true"></div>`; }
 function rushHote(){
   let h=$("rushHote");
@@ -14196,7 +14249,7 @@ window.addEventListener("message", e=>{
   if(!RT.fenetre || e.source!==RT.fenetre || e.origin!=="null") return;
   const d=e.data;
   if(!d || typeof d!=="object" || Array.isArray(d) || d.canal!==RUSH_TEST_CANAL || d.v!==1) return;
-  if(d.type==="capacites"){ RT.capaFen=RT.fenetre; RT.capaAt=Date.now(); try{ RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"capacites", v:1, regles:"app", options:rqlOptionsPont().concat(typeof v2Ok==="function" && v2Ok() ? ["rushv2"] : [], typeof rushReelOk==="function" && rushReelOk() ? ["rushreel"] : [], (typeof AUTH!=="undefined" && AUTH && AUTH.id===ADMIN_ID) ? ["iosfixe"] : []) }, "*"); }catch(x){} return; }   /* 22/12 « iosfixe » : anti-élastique iPhone, compte admin seulement pour l'instant */   // ⟦RUSH-QUOTA-REEL⟧ + options annoncées ; ⟦RUSH-REEL-DIRECT⟧ 20/12 « rushreel » (compte admin : Rush s'ouvre sur le Réel)
+  if(d.type==="capacites"){ RT.capaFen=RT.fenetre; RT.capaAt=Date.now(); try{ RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"capacites", v:1, regles:"app", options:rqlOptionsPont().concat(typeof v2Ok==="function" && v2Ok() ? ["rushv2"] : [], typeof rushReelOk==="function" && rushReelOk() ? ["rushreel"] : [], ["iosfixe"]) }, "*"); }catch(x){} return; }   /* 22/12 « iosfixe » : anti-élastique iPhone/iPad (le cadre vérifie lui-même la plateforme) — ouvert à tous le 22/12 après essai d'Hervé */   // ⟦RUSH-QUOTA-REEL⟧ + options annoncées ; ⟦RUSH-REEL-DIRECT⟧ 20/12 « rushreel » (compte admin : Rush s'ouvre sur le Réel)
   if(d.type==="option"){ const L=rqlOptionsPont(), i=L.indexOf(d.cle); if(i>=0 && typeof showPremiumInfo==="function") showPremiumInfo(L[i]); return; }   // ⟦RUSH-QUOTA-REEL⟧ fiche Boutique demandée par l'iframe (clé en liste blanche)
   if(d.type==="regles"){ if(typeof openTuto2==="function"){ if(S.view!=="tuto2") openTuto2("rush"); } else if(!(S.view==="rulesfull" && RG.onglet==="rush")) openRulesFull("rush"); }   // 22/10 : accueil Rush → tutoriel Rush
   if(d.type==="retour" && d.vers==="palmares" && typeof retourPalmares!=="undefined" && retourPalmares==="rush"){ retourPalmares=null; palmView="moi"; openPalmares(); }   // 25/10 : bilan Rush → Palmarès
