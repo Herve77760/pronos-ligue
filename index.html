@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.109";
+const APP_VERSION = "v8.557.110";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -14196,7 +14196,7 @@ window.addEventListener("message", e=>{
   if(!RT.fenetre || e.source!==RT.fenetre || e.origin!=="null") return;
   const d=e.data;
   if(!d || typeof d!=="object" || Array.isArray(d) || d.canal!==RUSH_TEST_CANAL || d.v!==1) return;
-  if(d.type==="capacites"){ try{ RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"capacites", v:1, regles:"app", options:rqlOptionsPont().concat(typeof v2Ok==="function" && v2Ok() ? ["rushv2"] : [], typeof rushReelOk==="function" && rushReelOk() ? ["rushreel"] : []) }, "*"); }catch(x){} return; }   // ⟦RUSH-QUOTA-REEL⟧ + options annoncées ; ⟦RUSH-REEL-DIRECT⟧ 20/12 « rushreel » (compte admin : Rush s'ouvre sur le Réel)
+  if(d.type==="capacites"){ RT.capaFen=RT.fenetre; RT.capaAt=Date.now(); try{ RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"capacites", v:1, regles:"app", options:rqlOptionsPont().concat(typeof v2Ok==="function" && v2Ok() ? ["rushv2"] : [], typeof rushReelOk==="function" && rushReelOk() ? ["rushreel"] : []) }, "*"); }catch(x){} return; }   // ⟦RUSH-QUOTA-REEL⟧ + options annoncées ; ⟦RUSH-REEL-DIRECT⟧ 20/12 « rushreel » (compte admin : Rush s'ouvre sur le Réel)
   if(d.type==="option"){ const L=rqlOptionsPont(), i=L.indexOf(d.cle); if(i>=0 && typeof showPremiumInfo==="function") showPremiumInfo(L[i]); return; }   // ⟦RUSH-QUOTA-REEL⟧ fiche Boutique demandée par l'iframe (clé en liste blanche)
   if(d.type==="regles"){ if(typeof openTuto2==="function"){ if(S.view!=="tuto2") openTuto2("rush"); } else if(!(S.view==="rulesfull" && RG.onglet==="rush")) openRulesFull("rush"); }   // 22/10 : accueil Rush → tutoriel Rush
   if(d.type==="retour" && d.vers==="palmares" && typeof retourPalmares!=="undefined" && retourPalmares==="rush"){ retourPalmares=null; palmView="moi"; openPalmares(); }   // 25/10 : bilan Rush → Palmarès
@@ -31457,7 +31457,9 @@ function cloFicheAttente(){   // Rush ouvert, iframe prête → « ouvrir_fiche 
   if(!CLO.fiche) return;
   if(Date.now()-CLO.ficheAt>15000){ CLO.fiche=null; return; }
   if(S.view!=="rush") openRush();
-  if(S.view==="rush" && RT.fenetre && document.getElementById("rushTestCadre") && !RT.chargement){
+  // 22/12 N21 (Hervé : depuis l'Accueil, « X monte de division » / « X a réussi un défi » → QG Rush seulement) : Rush ouvert à froid
+  // remet son écran Réel APRÈS notre « ouvrir_fiche » (la fiche se refermait) → on attend que le cadre ait parlé (« capacites ») + 2 s
+  if(S.view==="rush" && RT.fenetre && document.getElementById("rushTestCadre") && !RT.chargement && RT.capaFen===RT.fenetre && Date.now()-(RT.capaAt||0)>2000){
     const id=CLO.fiche; CLO.fiche=null;
     try{ RT.fenetre.postMessage({ canal:RUSH_SERVEUR_CANAL, type:"ouvrir_fiche", id }, "*"); }catch(e){}
     return;
