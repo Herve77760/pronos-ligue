@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.121";
+const APP_VERSION = "v8.557.122";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -29941,7 +29941,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "e8d415f9f53d42e0e42434903ec2f4f53b58b91072dd2d75994ca10605d1e7f6";
+const RUSH_PAQUET_V2_SHA = "3e5decf0d45b10b29b290a2b6795f3788fc0ed60a25509d024b576a0b4731b4f";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -30218,6 +30218,7 @@ Object.assign(EN, {
   "Lance ton premier duel : choisis un vrai match, mise, et affronte un autre joueur. Gagne des points pour monter de division.": "Start your first duel: pick a real match, place a stake and face another player. Earn points to move up a division.",
   "Lance un duel Rush.": "Start a Rush duel.",
   "Le Maestro reprend ses conseils depuis le début.": "The Maestro starts his tips again from the beginning.",
+  "👆 Touche le doigt pour relire mon conseil.": "👆 Tap the finger to read my tip again.",
   "Le Maestro se retire. Touche-le pour qu'il reprenne ses conseils.": "The Maestro steps back. Tap him to get his tips again.",
   "Le classement se fait aux points ; à égalité, le plus gros capital passe devant.": "The table is ranked by points; on a tie, the bigger bankroll goes first.",
   "Le code de la ligue est déjà là : touche <b>Rejoindre</b>.": "The league code is already there: tap <b>Join</b>.",
@@ -30814,7 +30815,9 @@ function aideMaj(){
   aideDoigtsMaj(cibles);
   const cible=cibles[0] || null;
   // nouvelle étape : amener le bouton à l'écran
-  if(cle!==AIDE.vueCle){ AIDE.vueCle=cle; if(cible && AIDE.guide){ const r=cible.getBoundingClientRect();
+  if(cle!==AIDE.vueCle){ AIDE.vueCle=cle; if(cible && !AIDE.guide && !aideFixe(cible)){ const r=cible.getBoundingClientRect();   // ⟦AIDE-DOIGT-VISIBLE⟧ 23/12 (Hervé) : bouton visé sous la barre d'onglets / hors écran → amené à l'écran
+      if(r.height>0 && (r.bottom>aideBasUtile()-4 || r.top<0)) try{ cible.scrollIntoView({block:"center"}); }catch(x){} }
+    if(cible && AIDE.guide){ const r=cible.getBoundingClientRect();
     if(aideGrand(cible)){ if(!(r.top>250 && r.top<window.innerHeight*0.5)) window.scrollBy(0, r.top-260); }   // 22/12 N8b : bloc plus haut que l'écran → son HAUT à l'écran (place pour la bulle au-dessus)
     else if(!aideFixe(cible) && !(r.top>140 && r.bottom<aideBasUtile()-20)) try{ cible.scrollIntoView({block:"center"}); }catch(x){} } }   // Q16 : jamais de défilement automatique, sauf guidage demandé
   // bulle (refaite seulement si son contenu change), par-dessus la page
@@ -30832,7 +30835,9 @@ function aideBascule(){ const o=aideLire(); o.on=!o.on;
   aideEcrire(o); AIDE.vueCle=null; aideMaj(); try{ aideRushEnvoyer(true); }catch(e){}
   try{ toast(o.on ? t("Le Maestro reprend ses conseils depuis le début.") : t("Le Maestro se retire. Touche-le pour qu'il reprenne ses conseils.")); }catch(e){} }
 function aideBienvenueVue(){ const o=aideLire(); o.bienvenue=true; aideEcrire(o); aideMaj(); }
-function aideFermer(){ const o=aideLire(); if(AIDE.e && AIDE.e.cle){ o.fermes[AIDE.e.cle]=1; aideEcrire(o); } aideMaj(); }
+function aideFermer(){ const o=aideLire(); if(AIDE.e && AIDE.e.cle){ o.fermes[AIDE.e.cle]=1; aideEcrire(o); } aideMaj();
+  // ⟦AIDE-ASTUCE-DOIGT⟧ 23/12 (Hervé : « je ne savais pas que toucher le doigt faisait réapparaître le texte ») : 1er × avec un doigt resté → astuce, une seule fois
+  try{ if((AIDE.doigts||[]).length && !localStorage.getItem("pl_aide_astuce_doigt")){ localStorage.setItem("pl_aide_astuce_doigt","1"); toast(t("👆 Touche le doigt pour relire mon conseil.")); } }catch(e){} }
 function aideRouvrir(){ const o=aideLire(); if(AIDE.e && AIDE.e.cle) delete o.fermes[AIDE.e.cle]; aideEcrire(o); aideMaj(); }
 
 /* ⟦AIDE-QUESTIONS⟧ 22/12 (Hervé, Q12-Q16) — toucher le Maestro = UNE question, 2 à 4 choix selon la situation (jamais plus de 2
