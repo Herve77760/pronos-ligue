@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.128";
+const APP_VERSION = "v8.557.129";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -11952,7 +11952,9 @@ async function setupPushNotifications(){
     // goAccueil() ; loadMyLeagues() → rushTestRafraichir() → rushServeurLienAttente() ouvre Rush sur le duel (même chemin que le web).
     // ⟦NOTIF-ACCUEIL-TOUT⟧ 22/12 (Hervé, Q8 : « la page d'accueil du jeu général ») : comptes v2 (admin / testeurs) → TOUTE notification
     // touchée ouvre l'Accueil Tactizo et y reste (plus d'ouverture de Rush, palmarès, suivis, défi, chambrage) ; autres comptes : inchangé.
-    P.addListener("pushNotificationActionPerformed", (a)=>{ try{ if(typeof rushNotifNatif==="function" && !(typeof v2Ok==="function" && v2Ok())) rushNotifNatif(a); }catch(e){} goAccueil(); render(); });
+    // ⟦NOTIF-ACCUEIL-GENERAL⟧ 26/12 (Hervé : une notif Rush l'a ramené à l'accueil des LIGUES) : goAccueil() pose S.view="home" = page Ligues ;
+    // l'Accueil général du jeu est S.view="accueil" (nvOuvrirAccueil). Comptes v2 (tous depuis OUVERT_A_TOUS) → Accueil général.
+    P.addListener("pushNotificationActionPerformed", (a)=>{ const v2=(typeof v2Ok==="function" && v2Ok()); try{ if(typeof rushNotifNatif==="function" && !v2) rushNotifNatif(a); }catch(e){} if(v2 && typeof nvOuvrirAccueil==="function"){ try{ if(RT.ouvert) rushTestFermer(); }catch(e){} nvOuvrirAccueil(); } else { goAccueil(); render(); } });
   }catch(e){}
 }
 // N'enregistre le jeton qu'APRÈS un "granted" explicite — jamais en arrière-plan sans consentement.
