@@ -3151,7 +3151,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.144";
+const APP_VERSION = "v8.557.145";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -30081,7 +30081,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "2f2a7a56fed04cf17df7c88e30bd2557cd10bafb4091f4e834d99cee325da8df";
+const RUSH_PAQUET_V2_SHA = "73a525773f39cfcbbeb14d1ac5ec1e1054eddc035a240b75aedd9fde6adcbda9";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -30885,7 +30885,7 @@ function aidePlacerDoigts(){
   const sx=window.scrollX||0, sy=window.scrollY||0;
   if((AIDE.doigts||[]).some(o=>!o.cible.isConnected)) aideRetirerDoigt();
   (AIDE.doigts||[]).forEach(o=>{ const q=o.cible.getBoundingClientRect();
-    if(!(q.width>0 && q.height>0)){ o.el.style.display="none"; return; }
+    if((AIDE.e && AIDE.e.visite) || !(q.width>0 && q.height>0)){ o.el.style.display="none"; return; }
     o.el.style.display="";
     if(aideFixe(o.cible)){ o.el.classList.add("fixe"); o.el.style.left=Math.round(q.left+q.width/2-28)+"px"; o.el.style.top=Math.round(q.top-62)+"px"; return; }   // ⟦AIDE-LIGUES⟧ onglets du bas
     // ⟦AIDE-L-DOIGT⟧ 21/12 (Hervé) : pendant la saisie (clavier ouvert, onglets remontés) le doigt s'efface ; cible étroite (👑) : pointe au milieu
@@ -30921,13 +30921,13 @@ function aidePlacerBulle(){
   if(e && e.ligue && AIDE.cible && aideFixe(AIDE.cible)){   // onglet du bas : bulle fixe au-dessus du doigt
     const r0=AIDE.cible.getBoundingClientRect(), bw=bu.offsetWidth, bh=bu.offsetHeight, ax0=r0.left+r0.width/2, l0=Math.max(12, Math.min(vw-bw-12, ax0-bw*0.5));
     bu.classList.add("fixe","pointe-bas"); bu.classList.remove("pointe-haut"); bu.style.visibility="";
-    bu.style.left=Math.round(l0)+"px"; bu.style.top=Math.round(Math.max(8, r0.top-66-bh-12))+"px"; bu.style.setProperty("--q", Math.round(Math.max(22, Math.min(bw-22, ax0-l0)))+"px"); return; }
+    bu.style.left=Math.round(l0)+"px"; bu.style.top=Math.round(Math.max(8, r0.top-(e.visite ? 4 : 66)-bh-12))+"px"; bu.style.setProperty("--q", Math.round(Math.max(22, Math.min(bw-22, ax0-l0)))+"px"); return; }
   let ax=null, r=null;
   if(AIDE.cible){ r=AIDE.cible.getBoundingClientRect(); if(!(r.width>0 && r.height>0)){ bu.style.visibility="hidden"; return; } ax=r.right-46; }
   bu.style.visibility="";
   const bw=bu.offsetWidth, bh=bu.offsetHeight;
   let top, bas, fixe=false;
-  if(r){ top=r.top-bh-12; bas=true; if(top<haut+6){ top=r.bottom+50; bas=false; } }
+  if(r){ top=r.top-bh-12; bas=true; if(top<haut+6){ top=r.bottom+(e && e.visite ? 16 : 50); bas=false; } }
   else { const b=document.getElementById("aideMaestro"); if(!b){ bu.style.visibility="hidden"; return; }
     const br=b.getBoundingClientRect(), pl=b.querySelector(".aide-pill"), pb=pl ? pl.getBoundingClientRect().bottom : br.bottom; ax=br.left+br.width/2; top=Math.max(br.bottom, pb)+13; bas=false;
     const pos=tb ? getComputedStyle(tb).position : ""; fixe=(pos==="fixed" || pos==="sticky"); }   // sous le Maestro : suit la barre du haut
@@ -31161,7 +31161,7 @@ function aideEtapeVisite(){
   if(!g.V){ g.V=aideEtapesVisite(); g.sig=aqVueSig(); }
   if(g.sig!==aqVueSig()){ AIDE.guide=null; return null; }   // parti ailleurs : abandon silencieux
   const i=g.V.findIndex((v,j)=>!g.vus["V"+j] && document.querySelector(v.sel));
-  if(i>=0) return { ligue:true, cle:"V"+i, cibles:[g.V[i].sel], ok:true, txt:g.V[i].txt };
+  if(i>=0) return { ligue:true, cle:"V"+i, cibles:[g.V[i].sel], ok:true, visite:true, txt:g.V[i].txt };   // ⟦AIDE-VISITE-SANS-DOIGT⟧ 27/12 : cadre doré, pas de doigt
   return { ligue:true, cle:"Vfin", bas:true, txt:"👍 "+t("Voilà pour cette page ! Et maintenant ?"), choix:[{ l:"👉 "+t("Voir ce que je peux faire"), panneau:true }, { l:"👍 "+t("C'est bon, merci") }] };
 }
 // Bulle de fin de guidage : choix de la suite
