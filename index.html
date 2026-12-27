@@ -3144,7 +3144,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.135";
+const APP_VERSION = "v8.557.136";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -14301,6 +14301,10 @@ async function rpnPartager(action, image, nom, texte){
       if(navigator.canShare({ files:[f] })){ try{ await navigator.share({ files:[f] }); return "fichier"; }catch(e){ if(e && e.name==="AbortError") return "annule"; } } }catch(e){}
   }
   if(action==="image" && image){ const r=await partagerImageNatif(image, nom); if(r==="fichier" || r==="annule") return r; }   // ⟦PARTAGE-NATIF-ANDROID⟧
+  if(action==="texte" && nom==="challenge-rush.png"){   // ⟦CHALLENGE-LIEN⟧ 27/12 : l'invitation ouvre la feuille de partage (WhatsApp, SMS…), copie sinon
+    try{ const P=window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
+      if(P && P.share){ await P.share({ text:texte }); return "texte"; } }catch(e){ if(/cancel/i.test(String((e && e.message) || e))) return "annule"; }
+  }
   return (await rpnCopier(texte)) ? "copie" : "echec";
 }
 window.addEventListener("message", e=>{
@@ -14383,7 +14387,7 @@ const RSV_RPC = Object.freeze({
   rush_a_ramener: {},   // ⟦A-RAMENER⟧ 11/12 : « 🔔 Ramène-les dans l'arène » (rush/sql/a-ramener), lecture seule   // 11/12 : rappel « 😏 Chambrer Karim » sous les cases de la saison (3 jours ou dernier duel)
   // ⟦RUSH-ABONNEMENTS⟧ 30/10 : suivre des joueurs (rush/sql/abonnements/MIGRATION-rush-abonnements-2026-10-30.sql) — une seule entrée
   // ⟦CHALLENGE⟧ 24/12 : compétition Rush fermée par code (rush/sql/challenge) — test Hervé + Douglas (réglage serveur 'challenge')
-  rush_challenge: { p_action:v=>typeof v==="string" && /^(mes|creer|rejoindre|classement|quitter|retirer|supprimer)$/.test(v), p_id:v=>v===null || rsvUuid(v),
+  rush_challenge: { p_action:v=>typeof v==="string" && /^(mes|creer|rejoindre|classement|quitter|retirer|supprimer|signaler)$/.test(v), p_id:v=>v===null || rsvUuid(v),
     p_texte:v=>v===null || (typeof v==="string" && v.length<=60), p_message:v=>v===null || (typeof v==="string" && v.length<=160),
     p_debut:v=>v===null || (typeof v==="string" && /^\d{4}-\d{2}-\d{2}$/.test(v)), p_fin:v=>v===null || (typeof v==="string" && /^\d{4}-\d{2}-\d{2}$/.test(v)),
     p_cible:v=>v===null || rsvUuid(v) },
@@ -29986,7 +29990,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "318a36a886795470b565c1bdc8b1fc890296557d3aa250e672fef2238eb00237";
+const RUSH_PAQUET_V2_SHA = "7ecef3c615e7d5748cb95104e93e4c1cc293c5d0db1696d0c1ad4afde6b2a8ff";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -30388,7 +30392,7 @@ const AIDE={ e:null, doigt:null, cible:null, vueCle:null, simu:false, simuEtat:n
 const AIDE_COMPTES_TEST = ["f8df4867-3b4f-4dbe-9849-bf4c263766ff"];   // 22/12 (Hervé) : Douglas (compte de démo) voit aussi l'aide du Maestro et Rush direct sur le Réel
 function aideOk(){ return !!(AUTH && (OUVERT_A_TOUS || AUTH.id===ADMIN_ID || AIDE_COMPTES_TEST.indexOf(AUTH.id)>=0)); }
 const CHALLENGE_TESTEURS = ["f8df4867-3b4f-4dbe-9849-bf4c263766ff"];   // ⟦CHALLENGE⟧ 24/12 : Douglas (+ compte admin) — le serveur filtre aussi (rush_reglages.challenge.testeurs)
-function challengeOk(){ return !!(AUTH && (AUTH.id===ADMIN_ID || CHALLENGE_TESTEURS.indexOf(AUTH.id)>=0)); }
+function challengeOk(){ return !!(AUTH && (OUVERT_A_TOUS || AUTH.id===ADMIN_ID || CHALLENGE_TESTEURS.indexOf(AUTH.id)>=0)); }
 function rushReelOk(){ return !!(AUTH && (OUVERT_A_TOUS || AUTH.id===ADMIN_ID || (typeof AIDE_COMPTES_TEST!=="undefined" && AIDE_COMPTES_TEST.indexOf(AUTH.id)>=0))); }   // ⟦RUSH-REEL-DIRECT⟧ 20/12 : option « rushreel » annoncée au paquet Rush (compte admin, test)
 function aideLire(){ if(AIDE.simu) return AIDE.simuEtat; try{ const o=JSON.parse(localStorage.getItem(AIDE_CLE)||"null");
   if(o && typeof o==="object") return { on:o.on!==false, bienvenue:o.bienvenue===true, fermes:(o.fermes && typeof o.fermes==="object") ? o.fermes : {},
@@ -32092,6 +32096,7 @@ function brancherRetourOAuthNatif(){
         const qs=url.split("?")[1]||""; const code=(new URLSearchParams(qs).get("code")||"").toUpperCase().trim();
         try{ const pp=new URLSearchParams(qs).get("p"); if(pp) parrNoter(pp); }catch(e){}   // ⟦PARRAINAGE-LIEN⟧
         try{ const dd=new URLSearchParams(qs).get("d"); if(dd && typeof rddNoter==="function"){ rddNoter(dd); setTimeout(()=>{ try{ rddConsommer(); }catch(e){} }, 0); } }catch(e){}   // ⟦DEFI-DIRECT⟧
+        try{ const hh=new URLSearchParams(qs).get("ch"); if(hh) chiRecevoir(hh); }catch(e){}   // ⟦CHALLENGE-LIEN⟧
         if(code && code.length===CODE_LEN){
           pendingJoinCode=code; try{ localStorage.setItem("pl_pending_join_code",code); localStorage.removeItem("pl_pending_join_vu"); }catch(e){}   // ⟦JOIN-CODE-GARDE⟧ nouveau lien : nouveau délai
           if(S.view==="join"){ S.view=S.nav.pop()||"accueil"; }   // ⟦JOIN-CODE-GARDE⟧ déjà sur l'écran : le réafficher avec le nouveau code
@@ -32206,6 +32211,7 @@ async function parrEnvoyer(){
   let r=null;
   try{ r=await q(db.rpc("enregistrer_parrain",{p_code:code})); }catch(e){ PARR.envoye=false; return; }   // réseau : retenté au prochain passage
   parrOublier(); PARR.saisi=null;
+  if(CHI.id || CHI.envoi) return;   // ⟦CHALLENGE-LIEN⟧ arrivée sur un Challenge : pas de message par-dessus
   if(r && r.ok===true) toast("🎁 "+t("Parrainage enregistré : {a} sera récompensé dès ton premier pari réel.",{a:r.parrain||""}));
   else if(r && r.raison==="code_inconnu") toast(t("Code de parrainage inconnu : inscription faite, sans parrain."));
   else if(r && r.raison==="soi_meme") toast(t("Tu ne peux pas utiliser ton propre code de parrainage."));
@@ -32221,6 +32227,121 @@ doChoosePseudo = async function(){
 // rejoindre la ligue d'une invitation — le code saisi part donc en premier (« le premier des deux gagne »).
 const parrConsoOrigine = maybeConsumePendingJoinCode;
 maybeConsumePendingJoinCode = function(){ parrEnvoyer(); return parrConsoOrigine.apply(this, arguments); };
+/* ⟦CHALLENGE-LIEN⟧ début — 27/12/2026 (Hervé : « ouvre le à tous en t'assurant que le parcours soit fluide pour un nouvel inscrit »)
+   Lien https://tactizo.com/ouvrir.html?ch=CODE&p=PARRAIN (web : ?ch=CODE ; appli : com.tactizo.app://join?ch=CODE&p=PARRAIN).
+   Le code est GARDÉ (7 jours) jusqu'à la connexion, survit au mail de confirmation, puis le serveur inscrit le joueur
+   (rush_challenge « rejoindre », accès Rush compris) et l'appli ouvre DIRECTEMENT la page du Challenge. Installé depuis un Store :
+   retoucher le lien, ou saisir le code à l'inscription (champ « Code d'invitation », Challenge ou parrainage). */
+const CHI={ info:null, infoCode:null, envoi:false, id:null };
+function chiNormaliser(c){ const v=String(c==null?"":c).toUpperCase().replace(/[^A-Z0-9]/g,""); return v.length===6 ? v : ""; }
+function chiAttente(){ try{ const o=JSON.parse(localStorage.getItem("pl_challenge_lien")||"null");
+  if(!o || !chiNormaliser(o.c) || !(Date.now()-(+o.at||0) < 7*86400000)){ localStorage.removeItem("pl_challenge_lien"); return ""; } return chiNormaliser(o.c); }catch(e){ return ""; } }
+function chiNoter(c){ const v=chiNormaliser(c); if(!v) return false; try{ localStorage.setItem("pl_challenge_lien", JSON.stringify({ c:v, at:Date.now() })); }catch(e){} return true; }
+function chiOublier(){ const c=chiAttente(); try{ localStorage.removeItem("pl_challenge_lien"); if(c) localStorage.setItem("pl_challenge_fait", c); }catch(e){} }
+async function chiApercu(c){ try{ const x=await db.rpc("rush_challenge_apercu",{ p_code:c }); return (x && !x.error && x.data && typeof x.data==="object") ? x.data : null; }catch(e){ return null; } }
+const CHI_VUES=["auth","signup","login","checkEmail","choosePseudo"];
+async function chiInfoLire(){ const c=chiAttente(); if(!c || CHI.infoCode===c) return; CHI.infoCode=c;
+  const r=await chiApercu(c); if(!r){ CHI.infoCode=null; return; } CHI.info=r;
+  if(r.code==="code_inconnu"){ chiOublier(); CHI.info=null; }
+  [0,150,600,1500].forEach(d=>setTimeout(()=>{ const h=document.getElementById("chiCarte"); if(h && !h.dataset.ok) h.outerHTML=chiCarteHTML()||"<span></span>"; }, d)); }   // la page peut être posée juste après ; jamais de render() : la saisie en cours (e-mail, pseudo) reste
+function chiCarteHTML(){
+  if(!chiAttente()) return "";
+  const r=CHI.info, c=r && r.challenge;
+  if(!c) return `<div id="chiCarte" style="display:none"></div>`;
+  const fini=r.code==="termine";
+  return `<div id="chiCarte" data-ok="1" style="margin:14px 0;padding:12px 14px;border-radius:14px;border:1.5px solid rgba(231,184,75,.6);background:rgba(231,184,75,.12);text-align:center">
+    <div class="mini">${t("{a} t'invite au challenge",{a:`<b>${esc(c.createur||"?")}</b>`})}</div>
+    <div style="font-weight:900;font-size:18px;margin-top:2px;overflow-wrap:anywhere">🏆 ${esc(c.nom||"")}</div>
+    ${c.message?`<div class="mini" style="margin-top:4px;overflow-wrap:anywhere">🎁 ${esc(c.message)}</div>`:""}
+    ${fini?`<div class="mini" style="margin-top:6px">${t("Ce challenge est terminé.")}</div>`:""}</div>`;
+}
+(function(){ try{ const q=new URLSearchParams(location.search), h=q.get("ch"); if(h==null) return; chiNoter(h);
+  const u=new URL(location.href); u.searchParams.delete("ch"); history.replaceState(history.state, "", u.pathname+(u.search||"")+(u.hash||"")); }catch(e){} })();
+function chiRecevoir(c){   // lien ouvert dans l'appli
+  if(!chiNoter(c)) return;
+  if(AUTH && AUTH.name) setTimeout(()=>{ try{ chiConsommer(); }catch(e){} }, 0);
+  else { chiInfoLire(); if(CHI_VUES.indexOf(S.view)>=0) render(); }
+}
+// Appli relancée ou mise à jour juste après le lien : l'adresse de lancement est relue une fois (jamais un code déjà traité).
+(function(){ try{ const P=window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App; if(!P || !P.getLaunchUrl) return;
+  Promise.resolve(P.getLaunchUrl()).then(r=>{ const u=r && r.url; if(typeof u!=="string" || u.indexOf("com.tactizo.app://join")!==0) return;
+    const c=chiNormaliser(new URLSearchParams(u.split("?")[1]||"").get("ch")); let fait=""; try{ fait=localStorage.getItem("pl_challenge_fait")||""; }catch(e){}
+    if(c && c!==fait) chiRecevoir(c); }).catch(()=>{}); }catch(e){} })();
+// Invitation visible sur les écrans de connexion et d'inscription.
+const chiAuthOrigine=viewAuth, chiSignupOrigine=viewSignup, chiLoginOrigine=viewLogin;
+viewAuth=function(){ const h=chiAuthOrigine.apply(this, arguments); if(!chiAttente()) return h; chiInfoLire();
+  const i=h.search(/<button[^>]*S\.view='signup'/); return i>=0 ? h.slice(0,i)+chiCarteHTML()+h.slice(i) : h; };   // juste au-dessus de « Créer un compte »
+const chiSousTitre=(h)=>{ if(!chiAttente()) return h; chiInfoLire(); const a='<div class="a2-card">'; return h.indexOf(a)>=0 ? h.replace(a, ()=>chiCarteHTML()+a) : h; };
+viewSignup=function(){ return chiSousTitre(chiSignupOrigine.apply(this, arguments)); };
+viewLogin=function(){ return chiSousTitre(chiLoginOrigine.apply(this, arguments)); };
+// Écran du pseudo : invité par un lien → rien à saisir ; sinon un seul champ « Code d'invitation », Challenge ou parrainage.
+const chiPseudoVueOrigine=viewChoosePseudo;
+viewChoosePseudo=function(){
+  let h=chiPseudoVueOrigine.apply(this, arguments);
+  try{
+    if(chiAttente()){ h=h.replace(/<div class="a2-field" id="cpParrFld">[\s\S]*?<\/div>/, ()=>`<input type="hidden" id="cpParr" value="${esc(PARR.saisi!=null?PARR.saisi:parrAttente())}">`); return chiSousTitre(h); }
+    h=h.replace(`<label>${t("Code de parrainage (facultatif)")}</label>`, ()=>`<label>${t("Code d'invitation (facultatif)")}</label>`);
+  }catch(e){}
+  return h;
+};
+const chiPseudoOrigine=doChoosePseudo;
+doChoosePseudo=async function(){
+  try{ const el=document.getElementById("cpParr"), v=el && el.type!=="hidden" ? chiNormaliser(el.value) : "";
+    if(v && _age18Confirmed && !busy && !chiAttente()){ const r=await chiApercu(v); if(r && r.challenge && chiNoter(v)) el.value=""; } }catch(e){}
+  return chiPseudoOrigine.apply(this, arguments);
+};
+// Mail de confirmation (web) : le lien garde le code du Challenge, même ouvert dans un autre navigateur.
+const chiRedirOrigine=p4RedirectionInscription;
+p4RedirectionInscription=function(){
+  const r=chiRedirOrigine.apply(this, arguments)||{};
+  try{ const c=chiAttente(); if(!c || (typeof estNatif==="function" && estNatif())) return r;
+    const base=r.emailRedirectTo || (location.origin+location.pathname);
+    return Object.assign({}, r, { emailRedirectTo: base+(base.indexOf("?")>=0?"&":"?")+"ch="+c }); }catch(e){ return r; }
+};
+function chiVoile(on){ let v=document.getElementById("chiVoile");
+  if(!on){ if(v) v.remove(); return; } if(v) return;
+  v=document.createElement("div"); v.id="chiVoile"; v.setAttribute("role","status");
+  v.style.cssText="position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:var(--a2-bg,#0b0c14);color:var(--a2-ink,#eef1f6)";
+  const n=CHI.info && CHI.info.challenge && CHI.info.challenge.nom;
+  v.innerHTML=`<div style="font-size:44px">🏆</div><div style="font-weight:800;font-size:17px;overflow-wrap:anywhere">${n?esc(n):""}</div><div class="mini muted">${t("On t'installe dans le challenge…")}</div>`;
+  document.body.appendChild(v); }
+async function chiRushPret(){ for(let i=0;i<40;i++){ if(nvRushOk()) return true; if(!RT.enCours){ RT.verifieLe=0; try{ await rushTestRafraichir(); }catch(e){} if(nvRushOk()) return true; }
+  await new Promise(r=>setTimeout(r,250)); } return nvRushOk(); }
+async function chiConsommer(){
+  const c=chiAttente(); if(!c || CHI.envoi || !AUTH || !AUTH.name) return;
+  CHI.envoi=true; chiVoile(true); let r=null;
+  try{ const x=await db.rpc("rush_challenge",{ p_action:"rejoindre", p_id:null, p_texte:c, p_message:null, p_debut:null, p_fin:null, p_cible:null }); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
+  try{
+    if(!r || typeof r!=="object"){ toast(t("Connexion au serveur impossible. Réessaie.")); return; }   // code gardé : retenté au prochain passage
+    if(r.ok!==true){ if(r.code!=="reessayer" && r.code!=="session") chiOublier();
+      toast(r.code==="complet" ? t("Ce challenge est complet.") : r.code==="termine" ? t("Ce challenge est terminé.") : r.code==="code_inconnu" ? t("Code de challenge inconnu.")
+        : r.code==="limite_rejoints" ? t("Tu participes déjà à 10 challenges.") : t("Impossible de rejoindre ce challenge pour le moment.")); return; }
+    chiOublier(); CHI.id=r.challenge && r.challenge.id; NV.ch.lu=0;
+    if(r.parrain && !PARR.envoye && chiCompteNeuf()){ PARR.saisi=r.parrain; parrEnvoyer(); }   // code saisi à la main : le créateur devient parrain (le serveur décide)
+    if(await chiRushPret()) nvOuvrirChallenge(CHI.id); else toast(t("Tu es inscrit au challenge : retrouve-le dans Rush › Joueurs."));
+  } finally { CHI.envoi=false; setTimeout(()=>chiVoile(false), 250); }
+}
+function chiCompteNeuf(){ const d=Date.parse((AUTH && AUTH.createdAt)||""); return d>0 && Date.now()-d < 7*86400000; }
+const chiConsoOrigine=maybeConsumePendingJoinCode;
+maybeConsumePendingJoinCode=function(){ const r=chiConsoOrigine.apply(this, arguments); try{ chiConsommer(); }catch(e){} return r; };
+const chiRafraichirOrigine=rushTestRafraichir;
+rushTestRafraichir=async function(){ const r=await chiRafraichirOrigine.apply(this, arguments); try{ if(chiAttente() && !CHI.envoi) chiConsommer(); }catch(e){} return r; };
+// Arrivée sur le Challenge : la demande « notifications » attend le retour à l'Accueil (elle cachait la page).
+const chiPushOrigine=maybeShowPushPrompt;
+maybeShowPushPrompt=async function(q){
+  if((q==="signup" || q==="connexion") && (CHI.envoi || CHI.id || chiAttente())){
+    for(let i=0;i<900 && !(S.view==="accueil" && !CHI.envoi && !document.getElementById("cardModal")); i++) await new Promise(r=>setTimeout(r,2000));
+    if(S.view!=="accueil") return; }
+  return chiPushOrigine.apply(this, arguments);
+};
+Object.assign(EN, {
+  "{a} t'invite au challenge":"{a} invites you to the challenge", "Ce challenge est terminé.":"This challenge is over.", "Ce challenge est complet.":"This challenge is full.",
+  "Code d'invitation (facultatif)":"Invite code (optional)", "On t'installe dans le challenge…":"Getting you into the challenge…",
+  "Connexion au serveur impossible. Réessaie.":"Can't reach the server. Try again.", "Code de challenge inconnu.":"Unknown challenge code.",
+  "Tu participes déjà à 10 challenges.":"You're already in 10 challenges.", "Impossible de rejoindre ce challenge pour le moment.":"You can't join this challenge right now.",
+  "Tu es inscrit au challenge : retrouve-le dans Rush › Joueurs.":"You're in the challenge: find it in Rush › Players."
+});
+/* ⟦CHALLENGE-LIEN⟧ fin */
 // 3. « 🎁 Inviter un ami » : code en grand, Partager mon lien, Copier le lien.
 async function parrOuvrir(){
   if(!AUTH) return;
