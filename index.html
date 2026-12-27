@@ -3151,7 +3151,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.139";
+const APP_VERSION = "v8.557.141";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -6076,7 +6076,8 @@ const EN={
   "Adresse e-mail":"Email address", "Adresse e-mail invalide.":"Invalid email address.",
   "Sert uniquement à récupérer ton compte en cas d'oubli du mot de passe.":"Only used to recover your account if you forget your password.",
   "On t'enverra un lien de confirmation à cette adresse — clique dessus pour activer ton compte.":"We'll send a confirmation link to this address — click it to activate your account.",
-  "Confirme ton adresse":"Confirm your address",
+  "Confirme ton adresse":"Confirm your address", "J'ai confirmé":"I've confirmed", "Pas encore confirmé : touche d'abord le lien reçu par e-mail.":"Not confirmed yet: tap the link in the email first.",
+  "Un lien de confirmation vient d'être envoyé à <b>{a}</b>. Touche-le, puis reviens ici : tu seras connecté tout seul.":"A confirmation link was just sent to <b>{a}</b>. Tap it, then come back here: you'll be logged in automatically.",
   "Un lien de confirmation vient d'être envoyé à <b>{a}</b>. Clique dessus pour activer ton compte, puis reviens te connecter ici.":"A confirmation link was just sent to <b>{a}</b>. Click it to activate your account, then come back here to log in.",
   "Cette adresse est déjà utilisée.":"This address is already in use.",
   "Mot de passe oublié ?":"Forgot your password?", "Mot de passe oublié":"Forgot password",
@@ -12246,12 +12247,36 @@ function viewSignup(){
 // tant que le lien du mail de confirmation n'a pas été cliqué (`db.auth.signUp` ne renvoie alors
 // aucune session). Rien à faire ici d'autre qu'attendre — la connexion normale prendra le relais
 // une fois le lien cliqué.
+/* ⟦CONFIRME-RETOUR⟧ 27/12 (essai d'Hervé : le lien du mail ouvrait le SITE sur « Choisis ton pseudo », l'invitation restait dans l'appli) —
+   inscrit dans l'appli : le mail ouvre tactizo.com/confirme (« ✅ Adresse confirmée ! » + « Retourner dans l'appli », sans connecter le site) ;
+   de retour ici, connexion automatique. E-mail et mot de passe gardés en MÉMOIRE seulement (jamais sur le téléphone), effacés dès la
+   connexion, le départ de l'écran ou au bout de 30 min ; appli fermée entre-temps → connexion habituelle. */
+const CFM={ e:"", p:"", at:0, envoi:false, dernier:0, msg:"" };
+function cfmOublier(){ CFM.e=""; CFM.p=""; CFM.msg=""; }
+async function cfmEssayer(geste){
+  if(S.view!=="checkEmail" || !CFM.p || CFM.envoi) return;
+  if(Date.now()-CFM.at>1800000){ cfmOublier(); render(); return; }
+  if(!geste && Date.now()-CFM.dernier<4000) return;
+  CFM.envoi=true; CFM.dernier=Date.now(); let d=null, err=null;
+  try{ const r=await db.auth.signInWithPassword({ email:CFM.e, password:CFM.p }); d=r.data; err=r.error; }catch(e){ err=e; }
+  CFM.envoi=false; if(S.view!=="checkEmail") return;
+  if(err || !d || !d.session){ const m=String((err&&err.message)||"");
+    if(geste){ CFM.msg=/confirm/i.test(m) ? t("Pas encore confirmé : touche d'abord le lien reçu par e-mail.") : t("Connexion au serveur impossible. Réessaie."); const x=document.getElementById("cfmMsg"); if(x) x.textContent=CFM.msg; } return; }
+  cfmOublier(); const u=d.user, M=u.user_metadata||{};
+  AUTH={ id:u.id, name:M.username||"", avatar:M.avatar||"", options:Array.isArray(M.options)?M.options:null, email:u.email||"", createdAt:u.created_at||null, tutorialSeenAt:M.tutorial_seen_at||null, levelPicksMax:0, statsResetAt:null, provider:(u.app_metadata&&u.app_metadata.provider)||"email" };
+  await loadOpts(); await loadSoloCredits(); await loadPointsBalance();
+  S.view=AUTH.name ? "accueil" : "choosePseudo"; if(AUTH.name) maybeConsumePendingJoinCode(); startPoll(); await loadMyLeagues(); render();
+  await ensureRevenueCatLogin();
+}
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) cfmEssayer(false).catch(()=>{}); });
+window.addEventListener("focus", ()=>{ cfmEssayer(false).catch(()=>{}); });
 function viewCheckEmail(email){
   return `<div class="a2-wrap"><div class="a2-topbar"><span class="a2-title">${t("Confirme ton adresse")}</span></div>
     <div class="a2-card a2-status-card">
       <div class="a2-status-ic ok"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z" opacity="0"/><path d="M3 7l9 6 9-6"/><rect x="3" y="5" width="18" height="14" rx="2"/></svg></div>
-      <p class="a2-status-text">${t("Un lien de confirmation vient d'être envoyé à <b>{a}</b>. Clique dessus pour activer ton compte, puis reviens te connecter ici.",{a:esc(email)})}</p>
-      <button class="a2-cta-ghost" onclick="showErr('');S.view='auth';render()">${t("← Retour à la connexion")}</button>
+      <p class="a2-status-text">${t(CFM.p?"Un lien de confirmation vient d'être envoyé à <b>{a}</b>. Touche-le, puis reviens ici : tu seras connecté tout seul.":"Un lien de confirmation vient d'être envoyé à <b>{a}</b>. Clique dessus pour activer ton compte, puis reviens te connecter ici.",{a:esc(email)})}</p>
+      ${CFM.p?`<button class="a2-cta" id="cfmOui" onclick="cfmEssayer(true)">${t("J'ai confirmé")}</button><div class="mini" id="cfmMsg" role="status" style="min-height:20px;margin:8px 0;text-align:center">${esc(CFM.msg||"")}</div>`:""}
+      <button class="a2-cta-ghost" onclick="cfmOublier();showErr('');S.view='auth';render()">${t("← Retour à la connexion")}</button>
     </div></div>`;
 }
 /* ⚠️ v8.278 — DEMANDE DE RÉINITIALISATION, PAS LA RÉINITIALISATION ELLE-MÊME. Le lien réel part
@@ -12412,7 +12437,7 @@ async function doSignup(){
     stopLoading(); return;
   }
   stopLoading();
-  if(!data.session){ S.view="checkEmail"; S.checkEmailAddr=email; render(); return; }
+  if(!data.session){ CFM.e=email; CFM.p=p; CFM.at=Date.now(); CFM.msg=""; S.view="checkEmail"; S.checkEmailAddr=email; render(); return; }   // ⟦CONFIRME-RETOUR⟧
   // Filet : si la confirmation e-mail est désactivée côté Supabase, la session existe déjà — sans
   // `username`, AUTH.name est vide : direction choosePseudo comme après une 1ère connexion OAuth
   // (voir boot()), le code promo éventuel s'y saisit désormais.
@@ -29724,7 +29749,7 @@ function nvBlocRush(){
   const sR = (r && r.commence && ligne) ? r1 : [r1,r2].filter(Boolean).join(" · ");
   const modes=`<button type="button" class="nv-mode reel nv-mode-l" id="nvModeReel" onclick="nvOuvrirMode('reel',${r&&r.aDecouvrir?"true":"false"})"><b>${t("Rush Réel")}</b>${sR?`<span>${sR}</span>`:""}</button>`;
   const lignes=(sv||inc) ? `<div class="nv-rl" id="nvRushLignes">${sv}${inc}</div>` : "";
-  const teteR = (!ligne && !sv && lu) ? tete.replace(`${t("Rush")}</span>`, `${t("Rush")} <span class="nv-ajour" id="nvRushAJour">✅ ${t("À jour")}</span></span>`) : tete;   // 7)
+  const teteR = (!ligne && !sv && lu && !(r && !r.commence)) ? tete.replace(`${t("Rush")}</span>`, `${t("Rush")} <span class="nv-ajour" id="nvRushAJour">✅ ${t("À jour")}</span></span>`) : tete;   // 7)
   return `<section class="nv-bloc rush" id="nvBlocRush">${teteR}${ligne}${modes}${lignes}</section>`;
 }
 /* ⟦ACCUEIL-FIDELISATION⟧ 11/12 (Hervé, maquette design/accueil/maquette-accueil-fidelisation-2026-12-11.html) — bloc Rush de l'Accueil :
@@ -29805,13 +29830,17 @@ async function nvChCharger(force){
   try{ const x=await db.rpc("rush_challenges_accueil"); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }   // ⟦INVITATION-UNIQUE⟧ + ma place (jamais avant d'avoir découvert mes résultats)
   NV.ch.enCours=false;
   if(!r || r.ok!==true || !Array.isArray(r.challenges)) return;
-  const avant=JSON.stringify(NV.ch.acc); NV.ch.acc=r.challenges; NV.ch.L=r.challenges.filter(c=>c && c.statut==="termine" && uuidOk(c.id) && c.nom).map(c=>({ id:c.id, nom:String(c.nom) }));
+  const avant=NV.ch.ok ? JSON.stringify(NV.ch.acc) : ""; NV.ch.ok=true; NV.ch.acc=r.challenges; NV.ch.L=r.challenges.filter(c=>c && c.statut==="termine" && uuidOk(c.id) && c.nom).map(c=>({ id:c.id, nom:String(c.nom) }));
   if(JSON.stringify(NV.ch.acc)!==avant && S.view==="accueil") render();
 }
 function nvChFinHTML(){
   if(!nvRushOk() || typeof challengeOk!=="function" || !challengeOk()) return "";
   const vus=nvChVus(), x=(NV.ch.L||[]).find(c=>vus[c.id]!==1); if(!x) return "";
   return `<div class="box nv-ddr" id="nvChFin" role="button" tabindex="0" style="border-color:rgba(231,184,75,.6);background:rgba(231,184,75,.12)" onclick="nvOuvrirChallenge('${x.id}')"><span class="nv-t">🏁 <b>${t("{a} est terminé",{a:esc(x.nom)})}</b></span><span class="nv-ddr-c"><span class="nv-ddr-b" style="background:#e7b84b">${t("Voir le podium")}</span></span></div>`;
+}
+function nvLigneCreerCh(){   // ⟦CHALLENGE-CREER⟧ 27/12 (Hervé : « il n'y a pas d'onglet challenge ») : seulement sans challenge en cours ou à venir
+  if(!NV.ch.ok || typeof challengeOk!=="function" || !challengeOk() || (NV.ch.acc||[]).some(c=>c && c.statut!=="termine")) return "";
+  return nvRlLigne("nvLigneChallenge", "🏆 <b>"+t("Crée un challenge entre amis")+"</b>", "", "nvOuvrirChallenge(null)");
 }
 function nvOuvrirChallenge(id){   // id null : la liste de mes Challenges
   if(!nvRushOk() || (id!==null && !uuidOk(id))) return;
@@ -30052,7 +30081,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "3377039d4a7bdc0a728376d4fec6e24da8b59ae0208910675f190a7bec9aa783";
+const RUSH_PAQUET_V2_SHA = "a2337d67af2716b4f4a7708a4423ae7a31b27a7b631f42eb228bc1d01aa63da1";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -30159,7 +30188,7 @@ function v2BlocRush(r){
   h+=(r.lives||[]).map((x,i)=>x.comb ? cadre(x) : `<button type="button" class="nv-act live" id="v2RushLive${i}" onclick="nvOuvrirMode('reel',false${x.id?`,'${esc(x.id)}'`:""})"><span class="nv-pt"></span><span class="nv-t">${esc(x.rencontre||t("Duel en cours"))}${x.adversaire?`<span class="nv-adv"> · ${t("contre {a}",{a:esc(x.adversaire)})} 😏</span>`:""}</span><span class="nv-q" data-rid="${esc(x.rid||"")}">${esc(nvRushDirect(x))}</span></button>`).join("");
   h+=(r.avants||[]).map((x,i)=>x.comb ? cadre(x) : `<button type="button" class="nv-act avant" id="v2RushAvant${i}" onclick="nvOuvrirMode('reel',false,'${esc(x.id)}')"><span class="nv-t">⏳ ${esc(x.rencontre)}</span><span class="nv-q">${x.ko?esc(nvHeure(x.ko)):""}</span></button>`).join("");
   const sv=nvLigneSuivisNeuf(NV.suivis.d), df=nvLigneDefi().replace('onclick="badgesOuvrir()"', `onclick="nvOuvrirAccueilRush('defis')"`);   // 18/12 (Hervé) : défi → onglet Défis de Rush
-  if(df || sv) h+=`<div class="nv-rl">${df}${sv}</div>`;
+  const cc=nvLigneCreerCh(); if(df || sv || cc) h+=`<div class="nv-rl">${df}${sv}${cc}</div>`;
   return `<section class="nv-bloc rush v2" id="nvBlocRush"><div class="v2-st">⚡ RUSH</div>${h}</section>`;
 }
 function v2Rang(m){
@@ -32414,6 +32443,7 @@ function viewInvQuestion(){
   return `<div class="a2-wrap a2-entry" id="invQuestion">${invTete("auth")}
     <div class="inv-ma"><img src="img/qg-tactizo-maestro-doigt-leve.png" alt="${t("Le Maestro")}"><div class="inv-bu">${t("Un ami t'a envoyé un lien ?")}</div></div>
     <button class="a2-cta" id="invOui" onclick="invOui()">${t("Oui, j'ai été invité")}</button>
+    <div class="mini muted" id="invCollage" style="text-align:center;margin:8px 0 6px">${t("Puis touche « Autoriser le collage »")}</div>
     <button class="a2-cta-ghost" id="invNon" style="margin-top:11px" onclick="S.view='signup';render()">${t("Non, je découvre")}</button></div>`;
 }
 function viewInvCode(){
@@ -32486,7 +32516,8 @@ doChoosePseudo=async function(){ const avant=!!(AUTH && AUTH.name), a=invAttente
   if(!avant && AUTH && AUTH.name) invCompter("compte", a && a.type); return r; };
 const invRedirOrigine=p4RedirectionInscription;   // mail de confirmation (web) : le lien garde l'invitation, même ouvert dans un autre navigateur
 p4RedirectionInscription=function(){ const r=invRedirOrigine.apply(this, arguments)||{};
-  try{ if(estNatif()) return r; let b=r.emailRedirectTo||""; const aj=(k,v)=>{ if(v) b=(b||location.origin+location.pathname)+(b.indexOf("?")>=0?"&":"?")+k+"="+encodeURIComponent(v); };
+  try{ if(estNatif()) return Object.assign({}, r, { emailRedirectTo:"https://tactizo.com/confirme" });   // ⟦CONFIRME-RETOUR⟧
+    let b=r.emailRedirectTo||""; const aj=(k,v)=>{ if(v) b=(b||location.origin+location.pathname)+(b.indexOf("?")>=0?"&":"?")+k+"="+encodeURIComponent(v); };
     aj("ch", chiAttente()); aj("d", rddAttente()); return b ? Object.assign({}, r, { emailRedirectTo:b }) : r; }catch(e){ return r; } };
 // 5. Inscrit par le lien, puis l'Accueil. Même chemin pour un joueur déjà connecté.
 function invVoile(ico, nom){ let v=document.getElementById("invVoile"); if(!ico){ if(v) v.remove(); return; } if(v) return;
@@ -32619,10 +32650,10 @@ const INV_EN={ "Mise à jour de Tactizo…":"Updating Tactizo…", "Quelques sec
   "Ce challenge est terminé, mais tu peux jouer.":"This challenge is over, but you can play.", "Ce défi est terminé, mais tu peux jouer.":"This challenge is over, but you can play.", "Cette ligue est complète, mais tu peux jouer.":"This league is full, but you can play.", "Cette ligue a déjà commencé, mais tu peux jouer.":"This league has already started, but you can play.",
   "Marque le plus de points d'ici le {a}.":"Score the most points by {a}.", "Un championnat entre amis : chaque journée, tu affrontes l'un d'eux.":"A championship between friends: each matchday, you face one of them.", "Fais ton pari : le meilleur des deux gagne.":"Place your bet: the better of the two wins.", "Parie sur de vrais matchs, sans argent réel.":"Bet on real matches, with no real money.",
   "ce soir à {h}":"tonight at {h}", "aujourd'hui à {h}":"today at {h}", "demain à {h}":"tomorrow at {h}", "{j} à {h}":"{j} at {h}", "Commencer":"Start", "J'ai déjà un compte":"I already have an account", "Comment ça marche ?":"How does it work?", "Le Maestro":"The Maestro",
-  "Un ami t'a envoyé un lien ?":"Did a friend send you a link?", "Oui, j'ai été invité":"Yes, I was invited", "Non, je découvre":"No, just exploring", "Entre ton code":"Enter your code", "Il est sur la page ouverte par le lien. Tu peux aussi coller le lien.":"It's on the page the link opened. You can also paste the link.", "Ton code":"Your code", "Valider":"Confirm", "Je n'ai pas de code":"I don't have a code",
+  "Un ami t'a envoyé un lien ?":"Did a friend send you a link?", "Oui, j'ai été invité":"Yes, I was invited", "Puis touche « Autoriser le collage »":"Then tap “Allow Paste”", "Non, je découvre":"No, just exploring", "Entre ton code":"Enter your code", "Il est sur la page ouverte par le lien. Tu peux aussi coller le lien.":"It's on the page the link opened. You can also paste the link.", "Ton code":"Your code", "Valider":"Confirm", "Je n'ai pas de code":"I don't have a code",
   "Rien à coller : tape le code reçu.":"Nothing to paste: type the code you received.", "Ce code n'est pas bon.":"This code isn't right.", "Rejoindre avec un code":"Join with a code", "Coller mon invitation":"Paste my invitation", "ou tape le code reçu":"or type the code you received", "Fermer":"Close",
   "Google ne marche pas ici : utilise Apple ou ton e-mail, ou ouvre tactizo.com dans ton navigateur.":"Google doesn't work here: use Apple or your email, or open tactizo.com in your browser.", "On prépare ta partie…":"Getting your game ready…",
-  "commence aujourd'hui":"starts today", "commence demain":"starts tomorrow", "commence dans {n} jours":"starts in {n} days", "finit aujourd'hui":"ends today", "finit demain":"ends tomorrow", "Un Challenge entre amis":"A Challenge with friends", "finit dans {n} jours":"ends in {n} days",
+  "commence aujourd'hui":"starts today", "commence demain":"starts tomorrow", "commence dans {n} jours":"starts in {n} days", "finit aujourd'hui":"ends today", "finit demain":"ends tomorrow", "Un Challenge entre amis":"A Challenge with friends", "Crée un challenge entre amis":"Create a challenge with friends", "finit dans {n} jours":"ends in {n} days",
   "{a} te défie":"{a} challenges you", "Terminé · voir le podium":"Over · see the podium", "Derniers résultats en attente":"Waiting for the last results", "Joue ton premier duel":"Play your first duel", "Jouer":"Play", "Voir":"View", "{a} sur {b}":"{a} of {b}", "Le championnat commence quand tout le monde est là":"The championship starts once everyone is in",
   "Ton premier duel":"Your first duel", "Choisis un match et tente ta chance":"Pick a match and try your luck", "Relever le défi":"Take the challenge", "On te défie ! Touche ici, choisis qui va gagner et ta mise.":"You've been challenged! Tap here, pick who will win and your stake.", "Touche ici pour commencer : choisis un vrai match, puis fais ton pari.":"Tap here to start: pick a real match, then place your bet.", "Tout se joue avec de l'argent fictif, jamais du vrai.":"It's all play money, never real money.",
   "C'est joué !":"You're in!", "Tu veux savoir dès que le match est fini ?":"Want to know as soon as the match is over?", "Préviens-moi du résultat":"Notify me of the result", "Plus tard":"Later", "Tu participes à {a} 🏆":"You're in {a} 🏆"
