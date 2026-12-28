@@ -3151,7 +3151,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.148";
+const APP_VERSION = "v8.557.149";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -30031,11 +30031,11 @@ function nvPhrase(lignes){
    Réel sans duel validé depuis 3 jours (même règle que la relance r1). Lecture serveur rush_retour() (rush/sql/ecran-retour/), une fois
    par session ; clé « vu » = date du dernier duel (un nouveau duel puis une nouvelle absence → nouvel écran). Jamais par-dessus une
    fenêtre ouverte, un lien d'invitation, ni l'ouverture demandée par une notification. Fonction absente / interrupteur coupé → rien. */
-const NVR={ d:null, lu:0, enCours:false, montre:false };
+const NVR={ d:null, lu:0, enCours:false, montre:false, t0:0 };
 const NVR_CLE="tactizo-retour-vu";
 async function nvRetourCharger(){
   if(NVR.lu || NVR.enCours || !nvRushOk()) return;
-  NVR.enCours=true; let d=null;
+  NVR.enCours=true; NVR.t0=Date.now(); let d=null;
   try{ const r=await db.rpc("rush_retour"); d=(r && !r.error && r.data && typeof r.data==="object") ? r.data : null; }catch(e){ d=null; }
   NVR.enCours=false; NVR.lu=Date.now(); NVR.d=d;
   nvRetourMontrer();
@@ -30082,7 +30082,7 @@ function nvRetourMontrer(){
   if(vu===String(d.dernier) || nvRetourOccupe()) return;
   NVR.montre=true; try{ localStorage.setItem(NVR_CLE, String(d.dernier)); }catch(e){}
   infoModal("👋", t("Content de te revoir !"), nvRetourHTML(d), true);
-  const m=document.getElementById("cardModal"); if(m) m.dataset.retour="1";
+  const m=document.getElementById("cardModal"); if(m) m.dataset.retour="1"; try{ aideMaj(); }catch(e){}   // ⟦AIDE-ATTEND-FENETRE⟧
 }
 function nvVueAccueil(){
   if(nvRushOk()){ nvRushCharger(false); nvSuivisCharger(false); nvDefiCharger(false); nvDdCharger(false); nvChCharger(false); if(NVR.lu) setTimeout(nvRetourMontrer, 0); else nvRetourCharger(); }   // ⟦ACCUEIL-SUIVIS⟧ ⟦ECRAN-RETOUR⟧
@@ -30996,7 +30996,11 @@ function aideMaj(){
   aideBadgeMaj(st);
   if(pg && pg.rush){ aideNettoyer(); if(aideOk()){ aideSimuRushMaj(); aideRushEnvoyer(); } return; }   // ⟦MAESTRO-AIDE-RUSH⟧ (même aide coupée : le paquet efface ses bulles)
   if(!aideOk() || !pg || !acc || (!st.on && !AIDE.guide)){ aideNettoyer(); return; }
-  const bienvenue=!st.bienvenue && !AIDE.guide, e=pg.etape();
+  const bienvenue=!st.bienvenue && !AIDE.guide;
+  // ⟦AIDE-ATTEND-FENETRE⟧ 28/12 (essai d'Hervé, Android) : la bulle s'ouvrait DERRIÈRE « Content de te revoir ! ». Sur l'Accueil, elle attend que
+  // la fenêtre soit fermée (retour en 1 s au plus) ; la bienvenue attend aussi, 4 s au plus, de savoir si cette fenêtre va s'ouvrir.
+  if(S.view==="accueil" && !AIDE.guide && (document.getElementById("cardModal") || (bienvenue && NVR.enCours && Date.now()-NVR.t0<4000))){ aideNettoyer(); return; }
+  const e=pg.etape();
   aideGuideSuivre(e);
   // ⟦AIDE-LIGUES⟧ bulle « une fois » montrée assez longtemps puis disparue (action faite, écran quitté) : vue
   const av=AIDE.e; if(av && av.ligue && AIDE_LCLE.test(av.cle||"") && (!e || e.cle!==av.cle) && Date.now()-(AIDE.lDepuis||0)>1000) aideLMarquer(av.cle);
@@ -32668,13 +32672,16 @@ if(typeof rsvAppeler==="function"){ const invRsvOrigine=rsvAppeler;
 function invCompter(etape, type){ try{ const pf=estNatif() ? ((window.Capacitor.getPlatform && window.Capacitor.getPlatform())||"autre") : "web"; Promise.resolve(db.rpc("parcours_compter",{ p_etape:etape, p_type:type||"aucun", p_support:pf })).catch(()=>{}); }catch(e){} }
 function invUneFois(k, v, f){ try{ if(localStorage.getItem(k)===v) return; localStorage.setItem(k, v); f(); }catch(e){} }
 setTimeout(()=>{ if(estNatif()) invUneFois("pl_ouverture", "1", ()=>invCompter("ouverture")); }, 2500);
-// 12. Android : l'invitation traverse Google Play. Lue une seule fois ; une installation ordinaire ne contient ni ch, ni code, ni p, ni d.
+// 12. Android : l'invitation traverse Google Play. Traitée une seule fois PAR INSTALLATION (28/12 : la sauvegarde Android peut rendre l'ancien repère à une
+// appli réinstallée ; « pl_play_lu » garde donc la date d'installation. « 1 » = repère d'avant v8.557.149 : déjà traitée, on note seulement la date) ; une installation ordinaire ne contient ni ch, ni code, ni p, ni d.
 async function invDepuisPlay(){
-  const P=estNatif() && invPlugin("Invitation"); if(!P || !P.lire) return; try{ if(localStorage.getItem("pl_play_lu")==="1") return; }catch(e){ return; }
+  const P=estNatif() && invPlugin("Invitation"); if(!P || !P.lire || INV.play) return; INV.play=true; let lu=null; try{ lu=localStorage.getItem("pl_play_lu"); }catch(e){ return; }
   let r=null; try{ r=await P.lire(); }catch(e){ return; }   // Play indisponible : nouvel essai au prochain lancement
-  try{ localStorage.setItem("pl_play_lu","1"); }catch(e){}
+  const at=+(r && r.installation)||0, cle=at>0 ? String(at) : "1"; if(lu===cle) return;
+  try{ localStorage.setItem("pl_play_lu", cle); }catch(e){}
+  if(lu==="1" || (lu && !(at>0))) return;
   let s=String((r && r.referrer)||""); if(s.indexOf("=")<0 && /%3D/i.test(s)){ try{ s=decodeURIComponent(s); }catch(e){} }
-  const at=+(r && r.installation)||0; if(at>0 && Date.now()-at*1000 > 7*86400000) return;   // installation ancienne (simple mise à jour)
+  if(at>0 && Date.now()-at*1000 > 7*86400000) return;   // installation ancienne (simple mise à jour)
   const q=new URLSearchParams(s); if(["ch","code","p","d"].some(k=>q.get(k))) lienRejoindre(s);
 }
 setTimeout(()=>{ invDepuisPlay().catch(()=>{}); }, 0);
