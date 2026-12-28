@@ -3151,7 +3151,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.150";
+const APP_VERSION = "v8.557.151";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -23150,6 +23150,7 @@ function showStandingsInfo(){
      <li>${t("Classement par <b>nombre de points</b>, du plus élevé au plus faible.")}</li>
      <li>${t("En cas d'égalité de points, <b>capital le plus élevé</b> départage.")}</li>
      <li>${t("Si points et capital sont identiques, les joueurs sont <b>ex æquo</b>.")}</li>
+     <li>${(isSolo() || !getEnjeu()) ? t("À la fin, le premier est champion.") : getEnjeu()==="reward" ? t("À la fin, le premier est champion, et le dernier offre la récompense au champion.") : t("À la fin, le premier est champion, et le dernier fait le gage.")}</li>
    </ol>`);
 }
 // ⭐ CUMUL DU MEILLEUR PRONOSTIQUEUR sur les `nbJours` premières journées : meilleur net de la
@@ -30124,7 +30125,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "616c20bbea8886ef3326f6430f0b4e267ad4dcfa602749a97a43d75eec761c23";
+const RUSH_PAQUET_V2_SHA = "87199b72c31e63c758c36dc9744130d6af8c1716c9d014e90b4c109b28c04e23";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -30377,58 +30378,29 @@ render = function(){
    (ni ligue ni Rush) sans rien enregistrer, jusqu'au rechargement. Coupure : aideOk() → false. */
 /* ⟦AIDE-EN⟧ 21/12 (Hervé : aide en anglais) — toutes les bulles du Maestro (Accueil, Ligues) */
 Object.assign(EN, {
-  "<b>Rush</b>, au-dessus : des duels rapides contre d'autres joueurs, quand tu veux.": "<b>Rush</b>, above: quick duels against other players, whenever you like.",
   "Aucun match en cours : tes duels sont déjà joués. Joue un nouveau duel, ou passe au lendemain.": "No match in progress: your duels are already played. Play a new duel, or skip to the next day.",
-  "Avant la 1re journée, chacun achète ses bonus aux enchères. Tu peux ajouter une 2ᵉ vente à mi-saison.": "Before matchday 1, everyone buys their bonuses at auction. You can add a 2nd sale mid-season.",
-  "Avant la 1re journée, deux étapes : d'abord l'enjeu, puis les enchères de bonus. Touche <b>Commencer</b>.": "Before matchday 1, two steps: first the stakes, then the bonus auction. Tap <b>Start</b>.",
-  "Avec les <b>matchs réels</b>, tu pronostiques les vraies rencontres et le résultat tombe après le match. 🎮 Avec les <b>simulés</b>, tout se joue tout de suite. Pour les bonus, <b>Simple</b> suffit pour une première ligue.": "With <b>real matches</b>, you predict actual fixtures and the result comes after the match. 🎮 With <b>simulated</b> ones, everything plays out at once. For bonuses, <b>Simple</b> is enough for a first league.",
-  "C'est la trêve ! Tes bonus non joués sont perdus, mais tu reçois 40 € offerts pour en racheter aux enchères, avec les mêmes règles qu'au départ.": "It's the break! Your unplayed bonuses are lost, but you get €40 free to buy new ones at auction, with the same rules as at the start.",
-  "C'est la trêve ! Tu as 40 € pour recruter des bonus aux enchères avant le {d}. Ce que tu ne dépenses pas est ajouté à ton capital.": "It's the break! You have €40 to recruit bonuses at auction before {d}. Whatever you don't spend is added to your bankroll.",
-  "C'est la trêve ! Tu as 40 € pour recruter des bonus aux enchères. Ce que tu ne dépenses pas est ajouté à ton capital.": "It's the break! You have €40 to recruit bonuses at auction. Whatever you don't spend is added to your bankroll.",
   "C'est parti !": "Let's go!",
   "C'est toi qui choisis les matchs de ce duel !": "You pick the matches for this duel!",
   "C'est toi qui choisis les matchs de ce duel ! Tu as jusqu'à {h}.": "You pick the matches for this duel! You have until {h}.",
-  "C'est validé ! Les pronos de ton adversaire se dévoilent à la clôture. Les résultats arrivent après les matchs : tu recevras une notification.": "Done! Your opponent's picks are revealed at closing. Results come after the matches: you'll get a notification.",
-  "C'est validé ! Les résultats tombent dès que tout le monde a validé, au plus tard 12 h après l'ouverture des pronos : tu recevras une notification.": "Done! Results come as soon as everyone has confirmed, at the latest 12 h after picks open: you'll get a notification.",
   "Cas de figure": "Scenario",
-  "Choisis l'enjeu : le dernier du classement fait un <b>gage</b>, ou offre une <b>récompense</b> au champion.": "Choose the stakes: the last-placed player does a <b>forfeit</b>, or gives the champion a <b>reward</b>.",
-  "Choisis ton match favori : son gain et sa perte comptent double. C'est obligatoire pour valider.": "Pick your favourite match: its win and its loss count double. You need one to confirm.",
   "Choisis un cas, puis joue comme un vrai joueur.": "Pick a scenario, then play like a real player.",
-  "Demande le code de sa ligue à ton pote, tape-le ici, puis touche <b>Rejoindre</b>.": "Ask your friend for their league code, type it here, then tap <b>Join</b>.",
-  "Donne un nom à ta ligue, puis choisis comment jouer : <b>Entre amis</b>, tu les invites avec un code ; <b>Solo</b>, tu joues tout de suite contre le Joueur IA.": "Name your league, then choose how to play: <b>With friends</b>, you invite them with a code; <b>Solo</b>, you play right away against the AI Player.",
   "En attendant, lance un duel Rush !": "Meanwhile, start a Rush duel!",
-  "En attendant, touche <b>Retour à l'accueil</b> : crée ta propre ligue.": "Meanwhile, tap <b>Back to home</b>: create your own league.",
-  "En attendant, touche <b>Retour à l'accueil</b> : lance un duel Rush ou crée ta propre ligue.": "Meanwhile, tap <b>Back to home</b>: start a Rush duel or create your own league.",
   "Encore {a} pour monter en {b}.": "{a} more to move up to {b}.",
-  "Invite tes potes : touche <b>Partager le lien</b> pour leur envoyer, ou donne-leur le code.": "Invite your friends: tap <b>Share the link</b> to send it, or give them the code.",
-  "La ligue est finie ! Envie de remettre ça ? Touche <b>Relancer une compétition</b> : tu retrouves les mêmes joueurs, et tu peux en retirer ou en ajouter.": "The league is over! Fancy another round? Tap <b>Start a new competition</b>: same players, and you can remove or add some.",
-  "La ligue est finie ! L'organisateur peut la relancer avec les mêmes joueurs.": "The league is over! The organiser can restart it with the same players.",
   "La préparation est terminée. Regarde ce que chacun a remporté avant la 1ʳᵉ journée.": "Preparation is over. See what everyone won before matchday 1.",
   "La trêve est finie ! Regarde ce que chacun a recruté aux enchères.": "The break is over! See what everyone recruited at auction.",
-  "Lance ton premier duel : choisis un vrai match, mise, et affronte un autre joueur. Gagne des points pour monter de division.": "Start your first duel: pick a real match, place a stake and face another player. Earn points to move up a division.",
   "Lance un duel Rush.": "Start a Rush duel.",
   "Le Maestro reprend ses conseils depuis le début.": "The Maestro starts his tips again from the beginning.",
   "👆 Touche le doigt pour relire mon conseil.": "👆 Tap the finger to read my tip again.",
   "Le Maestro se retire. Touche-le pour qu'il reprenne ses conseils.": "The Maestro steps back. Tap him to get his tips again.",
-  "Le classement se fait aux points ; à égalité, le plus gros capital passe devant.": "The table is ranked by points; on a tie, the bigger bankroll goes first.",
   "Le code de la ligue est déjà là : touche <b>Rejoindre</b>.": "The league code is already there: tap <b>Join</b>.",
   "Le lendemain : nouveaux matchs, un nouveau duel Réel est possible.": "Next day: new matches, a new Real duel is available.",
   "Le lendemain : ton match est joué (résultat sur ton QG), et un nouveau duel Réel est possible.": "Next day: your match is played (result on your HQ), and a new Real duel is available.",
   "Lendemain": "Next day",
-  "Les autres ne découvriront ton choix qu'une fois que tout le monde aura choisi.": "The others will only see your choice once everyone has chosen.",
   "Les résultats de la journée {a} sont tombés. Viens voir si tu as gagné ton duel !": "Matchday {a} results are in. Come and see if you won your duel!",
   "Match joué : ton résultat t'attend sur ton QG.": "Match played: your result is waiting on your HQ.",
   "Matchs joués": "Matches played",
-  "Mets une mise sur chaque match, 1 € minimum. Si ton prono passe, tu gagnes ta mise × la cote ; sinon, tu la perds. Celui qui gagne le plus d'argent sur la journée remporte le duel.": "Put a stake on each match, €1 minimum. If your pick comes in, you win your stake × the odds; otherwise you lose it. Whoever wins the most money on the matchday wins the duel.",
-  "Mise en secret sur les bonus que tu veux, jusqu'à 40 € en tout. Chaque bonus va au plus offrant, qui paie sa mise sur son capital. Si tu ne le remportes pas, tu ne paies rien.": "Bid secretly on the bonuses you want, up to €40 in total. Each bonus goes to the highest bidder, who pays the bid from their bankroll. If you don't win it, you pay nothing.",
-  "Mise sur les bonus que tu veux, puis touche <b>Valider mes enchères</b>. Même sans miser, valide : ce que tu ne dépenses pas s'ajoute à ton capital.": "Bid on the bonuses you want, then tap <b>Confirm my bids</b>. Even without bidding, confirm: whatever you don't spend is added to your bankroll.",
   "Nouveau joueur": "New player",
   "Nouveau joueur : tout recommence, saison 1 en D7.": "New player: everything starts over, season 1 in D7.",
-  "Par quoi tu commences ? Tout se joue avec de l'argent fictif, jamais du vrai.": "Where do you start? Everything is played with play money, never real money.",
-  "Pour chaque match, touche le résultat que tu prévois : la victoire d'une équipe, ou <b>N</b> pour un match nul. Les chiffres sont les cotes : plus une cote est haute, plus elle rapporte, mais moins elle a de chances de passer.": "For each match, tap the result you expect: a team's win, or <b>N</b> for a draw. The numbers are the odds: the higher the odds, the more they pay, but the less likely they are to come in.",
-  "Première fois ? Touche <b>🎓 Tutoriel</b> juste au-dessus : je t'explique tout en 1 minute. Ou lance-toi : <b>crée ta ligue</b> et invite tes potes, ou <b>rejoins</b> celle d'un pote avec son code.": "First time? Tap <b>🎓 Tutorial</b> just above: I'll explain everything in 1 minute. Or jump in: <b>create your league</b> and invite your friends, or <b>join</b> a friend's with their code.",
-  "Salut {a}, je suis le Maestro ! Je te guide pas à pas. Touche-moi en haut quand tu veux me couper.": "Hi {a}, I'm the Maestro! I'll guide you step by step. Tap me at the top whenever you want to turn me off.",
-  "La maison, en haut, te ramène toujours à l'Accueil.": "The house, at the top, always takes you back Home.",
   "Simulation": "Simulation",
   "Simulation : nouveau joueur": "Simulation: new player",
   "🏆 Ta Super Finale se joue seule : attends la fin de ton duel en cours.":"🏆 Your Super Final is played alone: wait for your current duel to finish.", "Que veux-tu faire ?":"What do you want to do?", "Ce qui t'attend aujourd'hui : touche celle que tu veux faire.":"What's waiting for you today: tap the one you want to do.", "Ce qui t'attend aujourd'hui : touche ici pour y aller.":"What's waiting for you today: tap here to go there.", "Comment marche cette page":"How this page works", "Le tuto du jeu":"The game tutorial", "Ma carrière Rush":"My Rush career", "Mes défis Rush":"My Rush challenges", "Créer ou rejoindre une ligue":"Create or join a league", "Quel tuto ?":"Which tutorial?", "Le tuto Rush":"The Rush tutorial", "Le tuto Ligues":"The Leagues tutorial", "Ici, ce qui t'attend aujourd'hui : touche une ligne pour y aller directement.":"Here, what's waiting for you today: tap a line to go straight there.", "Ton bloc Rush : ta saison de duels, un match à la fois contre un autre joueur.":"Your Rush block: your season of duels, one match at a time against another player.", "Tes ligues entre amis : touche une ligue pour l'ouvrir.":"Your leagues with friends: tap a league to open it.", "Tes ligues : touche-en une pour faire tes pronos ou voir les résultats.":"Your leagues: tap one to make your picks or see the results.", "<b>Créer</b> : ta propre ligue, avec tes amis ou en solo.":"<b>Create</b>: your own league, with friends or solo.", "<b>Rejoindre</b> : la ligue d'un ami, avec son code.":"<b>Join</b>: a friend's league, with its code.", "Ton profil : ton pseudo et ton avatar. Touche une ligne pour la changer.":"Your profile: your username and avatar. Tap a line to change it.", "Les options : pour jouer plus, ou débloquer des statistiques.":"Options: to play more, or unlock statistics.", "Touche le résultat que tu prévois pour chaque match : une équipe, ou <b>N</b> pour un nul.":"Tap the result you predict for each match: a team, or <b>D</b> for a draw.", "Ta mise sur ce match : si ton prono passe, tu gagnes ta mise × la cote.":"Your stake on this match: if your pick comes in, you win stake × odds.", "Ton match favori : son gain compte double.":"Your favourite match: its winnings count double.", "Tes bonus : touche-en un pour voir ce qu'il fait, puis le jouer sur cette journée.":"Your bonuses: tap one to see what it does, then play it on this matchday.", "Ce bouton enregistre tes pronos. Tu peux les modifier jusqu'à la clôture.":"This button saves your picks. You can change them until the deadline.", "Ton duel de la journée : tes matchs et ceux de ton adversaire, avec ce que chacun gagne.":"Your duel of the day: your matches and your opponent's, with what each one wins.", "Ta place au classement. Touche tes points pour voir d'où ils viennent.":"Your place in the standings. Tap your points to see where they come from.", "Les onglets de ta ligue : pronos, résultats et classement.":"Your league's tabs: picks, results and standings.", "Voilà pour cette page ! Et maintenant ?":"That's it for this page! What now?", "Voir ce que je peux faire":"See what I can do", "C'est bon, merci":"All good, thanks", "Voir comment les modifier":"See how to change them", "Tes pronos sont modifiés !":"Your picks are changed!", "Tes pronos sont enregistrés ! Tu peux les modifier jusqu'à la clôture.":"Your picks are saved! You can change them until the deadline.", "Salut {a}, je suis le Maestro ! Touche-moi quand tu veux, sur n'importe quelle page, pour que je te guide.":"Hi {a}, I'm the Maestro! Tap me whenever you like, on any page, and I'll guide you.", 
@@ -30442,8 +30414,6 @@ Object.assign(EN, {
   "Couper mes conseils": "Turn off my tips",
   "Créer ou rejoindre une autre ligue": "Create or join another league",
   "Je t'aide pour quoi ?": "What can I help you with?",
-  "Le classement se fait aux points : +2 si ta journée finit en positif, +1 de plus si tu gagnes aussi ton duel. À égalité de points, le plus gros capital passe devant.": "The table is decided by points: +2 if your matchday ends positive, +1 more if you also win your duel. On equal points, the bigger bankroll goes ahead.",
-  "Le classement se fait aux points. À égalité de points, le plus gros capital passe devant.": "The table is decided by points. On equal points, the bigger bankroll goes ahead.",
   "Mes défis": "My challenges",
   "Mes enchères de trêve": "My break auctions",
   "Mes notifications": "My notifications",
@@ -30458,7 +30428,6 @@ Object.assign(EN, {
   "Rush se charge, réessaie dans un instant.": "Rush is loading, try again in a moment.",
   "Résultats et classement": "Results and table",
   "Suivre mes matchs en direct": "Follow my matches live",
-  "Tes matchs ont commencé : suis les scores en direct ici.": "Your matches have started: follow the live scores here.",
   "Tes notifications : le bouton à droite les active ou ouvre leurs réglages.": "Your notifications: the button on the right turns them on or opens their settings.",
   "Ton profil : ton pseudo, ton avatar et tes réglages. Touche une ligne pour la changer.": "Your profile: your username, your avatar and your settings. Tap a line to change it.",
   "Touche <b>Créer</b> : je t'accompagne étape par étape.": "Tap <b>Create</b>: I'll guide you step by step.",
@@ -30480,33 +30449,22 @@ Object.assign(EN, {
   "Super Finale": "Super Final",
   "Super Finale : 9 duels joués, 11 points. Il te reste ton dernier duel, il compte double !": "Super Final: 9 duels played, 11 points. One duel left, and it counts double!",
   "Ta ligue attend tes potes ! Partage ton code pour qu'ils te rejoignent.": "Your league is waiting for your friends! Share your code so they can join.",
-  "Ta ligue se prépare ! Vote le gage et place tes enchères avant le début de la saison.": "Your league is getting ready! Vote on the forfeit and place your bids before the season starts.",
   "Tes 5 matchs sont prêts : touche <b>Valider mes 5 matchs</b>.": "Your 5 matches are ready: tap <b>Confirm my 5 matches</b>.",
   "Tes paris restent modifiables jusqu'à la clôture.": "You can still change your bets until closing.",
   "Ton duel est lancé, résultat après le match.": "Your duel is on, result after the match.",
-  "Ton premier résultat ! Le duel revient à celui qui a gagné le plus d'argent. Mais pour marquer des points, il faut finir en positif : +2, et +1 de plus si tu gagnes aussi ton duel. Dessous, le détail de tes points.": "Your first result! The duel goes to whoever won the most money. But to score points you have to finish in profit: +2, and +1 more if you also win your duel. Below, the breakdown of your points.",
   "Ton résultat de {m} est arrivé ! Viens voir si tu as gagné.": "Your {m} result is in! Come and see if you won.",
   "Ton résultat est arrivé ! Viens voir si tu as gagné.": "Your result is in! Come and see if you won.",
-  "Touche <b>Classement</b> pour voir où tu en es dans la ligue.": "Tap <b>Standings</b> to see where you stand in the league.",
+  "Touche <b>Classement</b> pour voir ta place.": "Tap <b>Standings</b> to see your place.",
   "Touche <b>Passer aux enchères</b>.": "Tap <b>Go to the auction</b>.",
-  "Touche <b>Valider ma préparation</b>. Tu pourras encore changer tes enchères tant que la préparation n'est pas terminée.": "Tap <b>Confirm my preparation</b>. You can still change your bids until preparation is over.",
   "Touche un bonus pour voir ce qu'il fait.": "Tap a bonus to see what it does.",
-  "Touche un nom ou un chiffre pour voir d'où il vient.": "Tap a name or a number to see where it comes from.",
-  "Tout est prêt ? Touche <b>Valider mes pronostics</b>. Tu pourras encore les modifier jusqu'à la clôture.": "All set? Tap <b>Confirm my picks</b>. You can still change them until closing.",
   "Tout est à jour ! Envie de jouer en attendant ?": "You're all up to date! Fancy playing in the meantime?",
   "Tout est à jour ! Reviens après les matchs.": "You're all up to date! Come back after the matches.",
-  "Tout le monde est là ? Alors touche <b>Clôturer les inscriptions</b> : place au gage et aux enchères, puis le championnat démarre. Sinon, attends tes autres joueurs.": "Is everyone here? Then tap <b>Close sign-ups</b>: on to the forfeit and the auction, then the championship starts. Otherwise, wait for your other players.",
   "Tu as {n} résultats à découvrir, le premier est {m}.": "You have {n} results to discover, the first one is {m}.",
   "Tu as {n} résultats à découvrir.": "You have {n} results to discover.",
-  "Tu es inscrit ! Tu recevras une notification quand l'organisateur lancera la partie.": "You're registered! You'll get a notification when the organiser starts the game.",
   "Tu peux en lancer un autre en attendant !": "You can start another one in the meantime!",
-  "Tu peux jouer un bonus par journée. Touche-le pour voir ce qu'il fait : tu pourras toujours le retirer. C'est optionnel.": "You can play one bonus per matchday. Tap it to see what it does: you can always remove it. It's optional.",
   "Tu peux jouer un duel !": "You can play a duel!",
   "Tu pourras en rejouer dès qu'il sera terminé.": "You can play again as soon as it's over.",
   "Tu pourras en rejouer dès qu'un duel sera terminé.": "You can play again as soon as a duel is over.",
-  "Tu reçois cette journée : c'est toi qui choisis les 5 matchs du duel. Ton adversaire pariera sur les mêmes. Touche <b>SÉLECTIONNER</b> sur 5 matchs.": "You're hosting this matchday: you pick the 5 matches of the duel. Your opponent will bet on the same ones. Tap <b>SELECT</b> on 5 matches.",
-  "Vérifie tes choix : touche une ligne pour la changer. Touche <b>Créer et jouer en solo</b> : la partie démarre tout de suite.": "Check your choices: tap a line to change it. Tap <b>Create and play solo</b>: the game starts right away.",
-  "Vérifie tes choix : touche une ligne pour la changer. Une fois créée, les réglages ne bougent plus. Touche <b>Créer la ligue</b>, puis invite tes potes avec le code.": "Check your choices: tap a line to change it. Once created, the settings are locked. Tap <b>Create the league</b>, then invite your friends with the code.",
   "c'est joué, modifiable jusqu'à {h}.": "played, can be changed until {h}.",
   "c'est joué, résultats après les matchs.": "played, results after the matches.",
   "prochain duel demain.": "next duel tomorrow.",
@@ -30522,11 +30480,60 @@ Object.assign(EN, {
   "À la fin, le premier est champion, et le dernier offre la récompense au champion.": "At the end, the first is champion, and the last gives the champion the reward.",
   "À la fin, le premier est champion.": "At the end, the first is champion.",
   "À toi de jouer ! <b>Crée ta ligue</b> et invite tes potes, ou <b>rejoins</b> celle d'un pote avec son code.": "Your turn! <b>Create your league</b> and invite your friends, or <b>join</b> a friend's with their code.",
-  "À toi de parier ! Choisis tes équipes et ta mise avant {h}. Celui qui gagne le plus d'argent remporte le duel.": "Your turn to bet! Pick your teams and your stake before {h}. Whoever wins the most money wins the duel.",
-  "À toi de parier ! Choisis tes équipes et ta mise. Celui qui gagne le plus d'argent remporte le duel.": "Your turn to bet! Pick your teams and your stake. Whoever wins the most money wins the duel.",
-  "Écris ce que tu offriras au champion si tu finis dernier. Pas d'idée ? Touche <b>Voir nos idées</b>.": "Write what you'll give the champion if you finish last. No idea? Tap <b>See our ideas</b>.",
-  "Écris le gage que tu imposeras au dernier si tu finis champion. Pas d'idée ? Touche <b>Voir nos idées</b>.": "Write the forfeit you'll give the last-placed player if you finish champion. No idea? Tap <b>See our ideas</b>.",
-  "ça démarre bientôt.": "starting soon."
+  "ça démarre bientôt.": "starting soon.",
+  /* ⟦AIDE-COURTE⟧ 28/12 */
+  "<b>Donne un nom à ta ligue.</b>": "<b>Give your league a name.</b>",
+  "<b>Avec qui tu joues ?</b> Tes amis, invités avec un code, ou seul contre le Joueur IA.": "<b>Who are you playing with?</b> Your friends, invited with a code, or alone against the AI Player.",
+  "<b>Matchs réels</b> : résultat après le match. <b>Simulés</b> : tout de suite.": "<b>Real matches</b>: result after the match. <b>Simulated</b>: right away.",
+  "Pour débuter : bonus <b>Simple</b>.": "To start with: <b>Simple</b> bonuses.",
+  "<b>Quel enjeu ?</b> Le dernier fait un gage, ou offre une récompense au champion.": "<b>What's at stake?</b> The last does a forfeit, or gives the champion a reward.",
+  "<b>Les bonus s'achètent aux enchères.</b> Une vente au départ, et une 2ᵉ à mi-saison si tu veux.": "<b>Bonuses are bought at auction.</b> One sale at the start, and a 2nd at mid-season if you like.",
+  "<b>Tout est bon ?</b> Touche une ligne pour la changer. La partie démarre tout de suite.": "<b>All good?</b> Tap a line to change it. The game starts right away.",
+  "<b>Tout est bon ?</b> Touche une ligne pour la changer. Ensuite, c'est définitif.": "<b>All good?</b> Tap a line to change it. After that, it's final.",
+  "<b>Demande le code à ton pote</b>, tape-le ici, puis touche Rejoindre.": "<b>Ask your friend for the code</b>, type it here, then tap Join.",
+  "<b>On remet ça ?</b> Relance avec les mêmes joueurs : tu peux en ajouter ou en retirer.": "<b>Go again?</b> Restart with the same players: you can add or remove some.",
+  "<b>Ligue terminée !</b> L'organisateur peut la relancer.": "<b>League over!</b> The organiser can restart it.",
+  "En attendant : un duel Rush, ou ta propre ligue ?": "In the meantime: a Rush duel, or your own league?",
+  "En attendant, crée ta propre ligue !": "In the meantime, create your own league!",
+  "<b>Chaque journée :</b> +2 si tu finis en positif, +1 de plus si tu gagnes aussi ton duel.": "<b>Each matchday:</b> +2 if you finish in profit, +1 more if you also win your duel.",
+  "Le classement se fait aux points.": "The table is decided by points.",
+  "+1 pour le meilleur net de la ligue.": "+1 for the best net in the league.",
+  "Touche un chiffre pour voir d'où il vient.": "Tap a number to see where it comes from.",
+  "<b>Tes matchs ont commencé !</b> Suis les scores en direct ici.": "<b>Your matches have started!</b> Follow the live scores here.",
+  "<b>Ton premier résultat !</b> +2 si tu finis en positif, +1 de plus si tu gagnes aussi ton duel.": "<b>Your first result!</b> +2 if you finish in profit, +1 more if you also win your duel.",
+  "<b>Tu es inscrit !</b> Une notification te préviendra quand la partie démarre.": "<b>You're registered!</b> A notification will tell you when the game starts.",
+  "<b>Tout le monde est là ?</b> Clôture les inscriptions. Sinon, attends tes autres joueurs.": "<b>Is everyone here?</b> Close sign-ups. Otherwise, wait for your other players.",
+  "<b>Invite tes potes :</b> envoie-leur le lien, ou donne-leur le code.": "<b>Invite your friends:</b> send them the link, or give them the code.",
+  "<b>Si tu finis dernier</b>, qu'offres-tu au champion ? Écris-le, ou pioche dans nos idées.": "<b>If you finish last</b>, what will you give the champion? Write it, or pick one of our ideas.",
+  "<b>Si tu finis champion</b>, quel gage pour le dernier ? Écris-le, ou pioche dans nos idées.": "<b>If you finish champion</b>, what forfeit for the last? Write it, or pick one of our ideas.",
+  "<b>Mise en secret, {a} € en tout.</b> Le plus offrant remporte le bonus et paie sa mise ; les autres ne paient rien.": "<b>Bid in secret, €{a} in total.</b> The highest bidder wins the bonus and pays their bid; the others pay nothing.",
+  "<b>Tes mises sont prêtes ?</b> Valide : tu peux encore les changer pendant la préparation.": "<b>Bids ready?</b> Confirm: you can still change them during the preparation.",
+  "<b>Deux étapes avant de jouer :</b> d'abord l'enjeu, puis les enchères de bonus.": "<b>Two steps before playing:</b> first the stakes, then the bonus auction.",
+  "<b>C'est la trêve !</b> Bonus non joués perdus, mais {a} € offerts pour en racheter.": "<b>It's the break!</b> Unplayed bonuses are lost, but you get €{a} to buy new ones.",
+  "<b>Mise, puis valide.</b>": "<b>Bid, then confirm.</b>",
+  "Même sans miser : ce que tu ne dépenses pas s'ajoute à ton capital.": "Even without bidding: whatever you don't spend is added to your bankroll.",
+  "<b>À toi de choisir les 5 matchs du duel.</b> Ton adversaire pariera sur les mêmes.": "<b>You pick the 5 matches of the duel.</b> Your opponent will bet on the same ones.",
+  "<b>Qui va gagner ?</b> Touche ton prono sur chaque match. Plus la cote est haute, plus ça rapporte, mais plus c'est risqué.": "<b>Who will win?</b> Tap your pick on each match. The higher the odds, the more it pays, but the riskier it is.",
+  "<b>Combien tu mises ?</b> 1 € minimum par match. Celui qui gagne le plus d'argent remporte le duel.": "<b>How much do you stake?</b> €1 minimum per match. Whoever wins the most money wins the duel.",
+  "<b>Ton match favori ?</b> Son gain et sa perte comptent double. Obligatoire pour valider.": "<b>Your favourite match?</b> Its win and its loss count double. Required to confirm.",
+  "<b>Un bonus ? C'est facultatif.</b> Touche-en un pour voir ce qu'il fait.": "<b>A bonus? It's optional.</b> Tap one to see what it does.",
+  "<b>Tout est prêt ?</b> Valide : tu peux encore modifier jusqu'à la clôture.": "<b>All set?</b> Confirm: you can still edit until closing.",
+  "<b>C'est validé !</b> Résultats après les matchs : une notification te préviendra.": "<b>Confirmed!</b> Results after the matches: a notification will tell you.",
+  "<b>C'est validé !</b> Résultats dès que tout le monde a joué, 12 h au plus après l'ouverture.": "<b>Confirmed!</b> Results as soon as everyone has played, 12 h at most after opening.",
+  "À toi de parier ! Choisis tes équipes et ta mise avant {h}.": "Your turn to bet! Pick your teams and your stake before {h}.",
+  "À toi de parier ! Choisis tes équipes et ta mise.": "Your turn to bet! Pick your teams and your stake.",
+  "Ta ligue se prépare ! Choisis l'enjeu et place tes enchères.": "Your league is getting ready! Choose the stakes and place your bids.",
+  "C'est la trêve ! Tu as 40 € pour racheter des bonus aux enchères avant le {d}.": "It's the break! You have €40 to buy bonuses at auction before {d}.",
+  "C'est la trêve ! Tu as 40 € pour racheter des bonus aux enchères.": "It's the break! You have €40 to buy bonuses at auction.",
+  "Lance ton premier duel : un vrai match, ta mise, un adversaire. Marque des points pour monter !": "Start your first duel: a real match, your stake, an opponent. Score points to move up!",
+  "<b>Par quoi tu commences ?</b>": "<b>Where do you start?</b>", "Argent fictif, jamais du vrai.": "Play money, never real money.",
+  "<b>Rush</b> : des duels, à ton rythme.": "<b>Rush</b>: duels, at your own pace.",
+  "<b>Ligue</b> : un championnat entre potes.": "<b>League</b>: a championship with friends.",
+  "<b>Première fois ?</b> Le Tutoriel t'explique tout en 1 minute.": "<b>First time?</b> The Tutorial explains everything in 1 minute.",
+  "Sinon, <b>crée ta ligue</b> ou <b>rejoins</b> celle d'un pote.": "Otherwise, <b>create your league</b> or <b>join</b> a friend's.",
+  "<b>Salut {a}, je suis le Maestro !</b> Besoin d'aide ? Touche-moi.": "<b>Hi {a}, I'm the Maestro!</b> Need help? Tap me.",
+  "La maison : retour à l'Accueil.": "The house: back Home.",
+  "Ton match favori : son gain et sa perte comptent double.": "Your favourite match: its win and its loss count double."
 });
 const AIDE_CLE="pl_aide_v1", AIDE_IMG="img/qg-tactizo-maestro-doigt-leve.png", AIDE_LCLE=/^L[0-9]{1,2}[a-z]?$/;   /* ⟦AIDE-LIGUES⟧ clés des bulles Ligues */
 const AIDE={ e:null, doigt:null, cible:null, vueCle:null, simu:false, simuEtat:null };
@@ -30562,9 +30569,9 @@ function aideEtapeVide(){
   const rush=nvRushOk() && (document.getElementById("nvDecouvrirRush") || document.getElementById("nvPremierDuel"));
   const cR=document.getElementById("nvPremierDuel") ? "#nvPremierDuel" : "#nvDecouvrirRush";
   return { cle:"vide", entre: rush ? "#nvInvitRush" : null, cibles: rush ? [cR, "#nvDecouvrirLigues"] : ["#nvDecouvrirLigues"],
-    txt:t("Par quoi tu commences ? Tout se joue avec de l'argent fictif, jamais du vrai.")
-      +(rush ? "<br>⚡ "+t("<b>Rush</b>, au-dessus : des duels rapides contre d'autres joueurs, quand tu veux.") : "")
-      +"<br>🏆 "+t(rush ? "<b>Ligue</b>, en dessous : un championnat entre potes, un duel par journée." : "<b>Ligue</b> : un championnat entre potes, un duel par journée.") };
+    libre:!!rush, txt:t("<b>Par quoi tu commences ?</b>")
+      +(rush ? "<br>⚡ "+t("<b>Rush</b> : des duels, à ton rythme.") : "")
+      +"<br>🏆 "+t("<b>Ligue</b> : un championnat entre potes.")+"<br>"+t("Argent fictif, jamais du vrai.") };
 }
 /* Page Ligues (QG) d'un joueur SANS aucune ligue — 20/12 (Hervé : « tu lui demandes s'il veut voir le tuto ou démarrer, avec là aussi
    le doigt qui montre où se trouve le tuto ou comment démarrer ou rejoindre une ligue ») : la bulle prend la place de l'encadré
@@ -30575,8 +30582,8 @@ function aideEtapeLigues(){
   if(!document.getElementById("aideLgVide")) return null;
   const st=aideLire();
   return st.tutoLigues
-    ? { cle:"lg-vide-2", sur:"#aideLgVide", cibles:["#qgCreer","#qgRejoindre"], txt:"🏆 "+t("À toi de jouer ! <b>Crée ta ligue</b> et invite tes potes, ou <b>rejoins</b> celle d'un pote avec son code.") }
-    : { cle:"lg-vide", sur:"#aideLgVide", cibles:["#nvQgTuto","#qgCreer","#qgRejoindre"], txt:t("Première fois ? Touche <b>🎓 Tutoriel</b> juste au-dessus : je t'explique tout en 1 minute. Ou lance-toi : <b>crée ta ligue</b> et invite tes potes, ou <b>rejoins</b> celle d'un pote avec son code.") };
+    ? { cle:"lg-vide-2", sur:"#aideLgVide", cibles:["#qgCreer","#qgRejoindre"], libre:true, txt:"🏆 "+t("À toi de jouer ! <b>Crée ta ligue</b> et invite tes potes, ou <b>rejoins</b> celle d'un pote avec son code.") }
+    : { cle:"lg-vide", sur:"#aideLgVide", cibles:["#nvQgTuto","#qgCreer","#qgRejoindre"], libre:true, txt:"🎓 "+t("<b>Première fois ?</b> Le Tutoriel t'explique tout en 1 minute.")+"<br>🏆 "+t("Sinon, <b>crée ta ligue</b> ou <b>rejoins</b> celle d'un pote.") };
 }
 function aideTutoVu(q){ if(!aideOk()) return; const o=aideLire(); if(q==="ligues") o.tutoLigues=true; else if(q==="rush") o.tutoRush=true; else return; aideEcrire(o); }
 // Pages où le Maestro guide : Accueil, et page Ligues hors ligue ouverte. { racine, etape }
@@ -30597,49 +30604,58 @@ function aideLMarquer(k){ if(AIDE.guide && (AIDE.guide.force || /^G/.test(k||"")
 function aideLSuivant(){ if(AIDE.e && AIDE.e.cle) aideLMarquer(AIDE.e.cle); AIDE.vueCle=null; aideMaj(); }
 function aideEtapeLigue(){
   const q=x=>document.querySelector(x), vu=aideLVu, E=o=>Object.assign({ ligue:true }, o);
+  const avant=el=>{ for(let x=el; x && x!==document.body; x=x.parentElement){ const p=x.previousElementSibling; if(p && (p.classList.contains("a2-sec-title") || p.classList.contains("listsec"))) return p; } return el; };   // titre du bloc : la bulle se pose au-dessus de lui
   const fG=aideFinLigue(); if(fG) return fG;   // ⟦AIDE-REFONTE⟧ guidage Pronos / Modifier jusqu'au résultat
   if(document.querySelector("#cardModal")) return null;   // une fenêtre ouverte passe devant le Maestro
   if(S.view==="create"){
     const g=newLg||{}, solo=g.type==="solo";
-    if(createStep===1 && !vu("L1")){ const nom=q("#newName"), vide=!nom || !String(nom.value||"").trim();
-      return E({ cle:"L1", cibles: vide ? ["#newName"] : [`[onclick="setNew('type','amis')"]`, `[onclick="setNew('type','solo')"]`], toucher:!vide,
-        txt:"🏆 "+t("Donne un nom à ta ligue, puis choisis comment jouer : <b>Entre amis</b>, tu les invites avec un code ; <b>Solo</b>, tu joues tout de suite contre le Joueur IA.") }); }
-    if(createStep===2 && !vu("L2")) return E({ cle:"L2", cibles:[`[onclick="setNew('data','real')"]`, `[onclick="setNew('mode','simple')"]`],
-      txt:"⚽ "+t("Avec les <b>matchs réels</b>, tu pronostiques les vraies rencontres et le résultat tombe après le match. 🎮 Avec les <b>simulés</b>, tout se joue tout de suite. Pour les bonus, <b>Simple</b> suffit pour une première ligue.") });
+    /* ⟦AIDE-COURTE⟧ 28/12 (Hervé : « ne pas être trop long, ne pas cacher des infos importantes ou être mal placé ») — règle de Rush du 27/12
+       (AIDE-LIBRE) étendue aux Ligues et à l'Accueil : 2-3 lignes ; doigt seulement s'il n'y a qu'UNE chose à faire (sinon `libre` : cadre doré
+       seul) ; bulle posée DANS la page, dans un espace ouvert devant le bloc `place` : elle ne recouvre rien. */
+    if(createStep===1 && !vu("L1")){ const nom=q("#newName"), vide=!nom || !String(nom.value||"").trim(), am=q(`[onclick="setNew('type','amis')"]`);
+      return vide ? E({ cle:"L1", cibles:["#newName"], place:nom && nom.closest(".a2-field"), txt:"🏆 "+t("<b>Donne un nom à ta ligue.</b>") })
+        : E({ cle:"L1", cibles:[`[onclick="setNew('type','amis')"]`, `[onclick="setNew('type','solo')"]`], libre:true, toucher:true, place:avant(am),
+          txt:"👥 "+t("<b>Avec qui tu joues ?</b> Tes amis, invités avec un code, ou seul contre le Joueur IA.") }); }
+    if(createStep===2 && !vu("L2")) return E({ cle:"L2", cibles:[`[onclick="setNew('data','real')"]`, `[onclick="setNew('data','sim')"]`], libre:true, place:avant(q(`[onclick="setNew('data','real')"]`)),
+      txt:"⚽ "+t("<b>Matchs réels</b> : résultat après le match. <b>Simulés</b> : tout de suite.")+"<br>🃏 "+t("Pour débuter : bonus <b>Simple</b>.") });
     if(createStep===3 && !solo){
-      if(!vu("L3a")) return E({ cle:"L3a", cibles:[`[onclick="setNew('enjeu','gage')"]`, `[onclick="setNew('enjeu','reward')"]`], toucher:true,
-        txt:"🎭 "+t("Choisis l'enjeu : le dernier du classement fait un <b>gage</b>, ou offre une <b>récompense</b> au champion.") });
-      if(!vu("L3b")) return E({ cle:"L3b", cibles:[`[onclick="setNew('treve',false)"]`, `[onclick="setNew('treve',true)"]`], toucher:true,
-        txt:"🃏 "+t("Avant la 1re journée, chacun achète ses bonus aux enchères. Tu peux ajouter une 2ᵉ vente à mi-saison.") });
+      if(!vu("L3a")) return E({ cle:"L3a", cibles:[`[onclick="setNew('enjeu','gage')"]`, `[onclick="setNew('enjeu','reward')"]`], libre:true, toucher:true, place:avant(q(`[onclick="setNew('enjeu','gage')"]`)),
+        txt:"🎭 "+t("<b>Quel enjeu ?</b> Le dernier fait un gage, ou offre une récompense au champion.") });
+      if(!vu("L3b")) return E({ cle:"L3b", cibles:[`[onclick="setNew('treve',false)"]`, `[onclick="setNew('treve',true)"]`], libre:true, toucher:true, place:avant(q(`[onclick="setNew('treve',false)"]`)),
+        txt:"🃏 "+t("<b>Les bonus s'achètent aux enchères.</b> Une vente au départ, et une 2ᵉ à mi-saison si tu veux.") });
     }
-    if(createStep===4 && !vu("L4")) return E({ cle:"L4", cibles:['.a2-cta[onclick="createLeague()"]'],
-      txt:"✅ "+(solo ? t("Vérifie tes choix : touche une ligne pour la changer. Touche <b>Créer et jouer en solo</b> : la partie démarre tout de suite.")
-        : t("Vérifie tes choix : touche une ligne pour la changer. Une fois créée, les réglages ne bougent plus. Touche <b>Créer la ligue</b>, puis invite tes potes avec le code.")) });
+    if(createStep===4 && !vu("L4")) return E({ cle:"L4", cibles:['.a2-cta[onclick="createLeague()"]'], place:'.a2-cta[onclick="createLeague()"]',
+      txt:"✅ "+(solo ? t("<b>Tout est bon ?</b> Touche une ligne pour la changer. La partie démarre tout de suite.")
+        : t("<b>Tout est bon ?</b> Touche une ligne pour la changer. Ensuite, c'est définitif.")) });
     return null;
   }
   if(S.view==="join"){
     if(vu("L5")) return null; const c=q("#joinCode"), plein=!!(c && String(c.value||"").trim());
-    return plein ? E({ cle:"L5", cibles:['.a2-cta[onclick="doJoin()"]'], txt:"🔑 "+t("Le code de la ligue est déjà là : touche <b>Rejoindre</b>.") })
-      : E({ cle:"L5", cibles:["#joinCode"], txt:"🔑 "+t("Demande le code de sa ligue à ton pote, tape-le ici, puis touche <b>Rejoindre</b>.") });
+    return plein ? E({ cle:"L5", cibles:['.a2-cta[onclick="doJoin()"]'], place:'.a2-cta[onclick="doJoin()"]', txt:"🔑 "+t("Le code de la ligue est déjà là : touche <b>Rejoindre</b>.") })
+      : E({ cle:"L5", cibles:["#joinCode"], place:"#joinCodeFld", txt:"🔑 "+t("<b>Demande le code à ton pote</b>, tape-le ici, puis touche Rejoindre.") });
   }
   if(!L) return null;
   if(AIDE.guide && AIDE.guide.quoi==="lg_modifier" && S.view==="game" && !vu("G2")){ const b=q('button[onclick="editBet()"]');   // ⟦AIDE-QUESTIONS⟧
-    if(b) return E({ cle:"G2", cibles:['button[onclick="editBet()"]'], toucher:true, txt:"✏️ "+t("Touche <b>Modifier</b> : tu peux changer tes pronos et tes mises jusqu'à la clôture.") }); }
+    if(b) return E({ cle:"G2", cibles:['button[onclick="editBet()"]'], place:'button[onclick="editBet()"]', toucher:true, txt:"✏️ "+t("Touche <b>Modifier</b> : tu peux changer tes pronos et tes mises jusqu'à la clôture.") }); }
   const org=!!(me() && me().is_organizer), solo=isSolo();
   if(S.view==="standings"){
     if(L.status==="done"){
-      if(org && q('[onclick="relaunchLeague()"]')) return vu("L16a") ? null : E({ cle:"L16a", cibles:['button[onclick="relaunchLeague()"]'],
-        txt:"🏁 "+t("La ligue est finie ! Envie de remettre ça ? Touche <b>Relancer une compétition</b> : tu retrouves les mêmes joueurs, et tu peux en retirer ou en ajouter.") });
-      return vu("L16b") || !q('button[onclick="closeLeague()"]') ? null : E({ cle:"L16b", cibles:['button[onclick="closeLeague()"]'],
-        txt:"🏁 "+t("La ligue est finie ! L'organisateur peut la relancer avec les mêmes joueurs.")+" "
-          +((typeof nvRushOk==="function" && nvRushOk()) ? t("En attendant, touche <b>Retour à l'accueil</b> : lance un duel Rush ou crée ta propre ligue.") : t("En attendant, touche <b>Retour à l'accueil</b> : crée ta propre ligue.")) });
+      // ⟦AIDE-COURTE⟧ : sansDefile = on arrive sur le champion et le classement final, la page ne descend plus toute seule jusqu'au bouton
+      if(org && q('[onclick="relaunchLeague()"]')) return vu("L16a") ? null : E({ cle:"L16a", cibles:['button[onclick="relaunchLeague()"]'], libre:true, sansDefile:true, suivant:true, place:'button[onclick="relaunchLeague()"]',
+        txt:"🏁 "+t("<b>On remet ça ?</b> Relance avec les mêmes joueurs : tu peux en ajouter ou en retirer.") });
+      return vu("L16b") || !q('button[onclick="closeLeague()"]') ? null : E({ cle:"L16b", cibles:['button[onclick="closeLeague()"]'], libre:true, sansDefile:true, suivant:true, place:'button[onclick="closeLeague()"]',
+        txt:"🏁 "+t("<b>Ligue terminée !</b> L'organisateur peut la relancer.")+" "
+          +((typeof nvRushOk==="function" && nvRushOk()) ? t("En attendant : un duel Rush, ou ta propre ligue ?") : t("En attendant, crée ta propre ligue !")) });
     }
     if(vu("L14") || !q(".a2-rank-row.me .a2-rank-pts")) return null;
-    const en=typeof getEnjeu==="function" ? getEnjeu() : null, bcL=typeof baremeCommunShown==="function" && baremeCommunShown();
-    // ⟦AIDE-L-POINTS⟧ 22/12 (Hervé, Q10) : doigt sur la colonne des points de MA ligne ; barème 2+1 et départage au capital (showStandingsInfo)
-    return E({ cle:"L14", cibles:[".a2-rank-row.me .a2-rank-pts"], suivant:true, txt:"🏆 "+(bcL ? t("Le classement se fait aux points : +2 si ta journée finit en positif, +1 de plus si tu gagnes aussi ton duel. À égalité de points, le plus gros capital passe devant.") : t("Le classement se fait aux points. À égalité de points, le plus gros capital passe devant."))+" "
-      +(solo || !en ? t("À la fin, le premier est champion.") : en==="reward" ? t("À la fin, le premier est champion, et le dernier offre la récompense au champion.") : t("À la fin, le premier est champion, et le dernier fait le gage."))
-      +" "+t("Touche tes points pour voir d'où ils viennent.") });
+    const bcL=typeof baremeCommunShown==="function" && baremeCommunShown();
+    // ⟦AIDE-L-POINTS⟧ 22/12 (Hervé, Q10), refait le 28/12 (texte validé par Hervé) : les points d'une journée, ⭐ compris ; MES points entourés, sans doigt.
+    // Départage, champion et gage : « ⓘ Comprendre le classement ». Bulle SOUS le tableau ; trop de joueurs pour tenir à l'écran → AU-DESSUS du titre.
+    const tab=q(".a2-rank-table"), rT=tab && tab.getBoundingClientRect(), sousT=!!(rT && rT.height+175<=aideBasUtile()-90);
+    return E({ cle:"L14", cibles:[".a2-rank-row.me .a2-rank-pts"], libre:true, sansDefile:true, suivant:true, place:sousT ? ".a2-rank-rule-link" : avant(tab),
+      txt:"🏆 "+(bcL ? t("<b>Chaque journée :</b> +2 si tu finis en positif, +1 de plus si tu gagnes aussi ton duel.") : t("Le classement se fait aux points."))
+      +(starMech((players||[]).length) ? " ⭐ "+t("+1 pour le meilleur net de la ligue.") : "")
+      +"<br>"+t("Touche un chiffre pour voir d'où il vient.") });
   }
   if(S.view==="results"){
     // ⟦AIDE-L-RESULTATS⟧ 21/12 (Hervé) : « Ton premier résultat ! » seulement devant un vrai résultat ; juste après avoir parié : tes paris restent modifiables
@@ -30648,82 +30664,85 @@ function aideEtapeLigue(){
       if(L.status!=="running" || !mb) return null;
       // ⟦AIDE-L-DIRECT⟧ 22/12 (Hervé, Q9) : un de mes matchs a commencé → suivre le direct, doigt sur mon duel
       const md=q("#resMonDuel");
-      if(md && md.dataset.commence==="1") return vu("L13d") ? null : E({ cle:"L13d", cibles:["#resMonDuel"], ok:true, txt:"🔴 "+t("Tes matchs ont commencé : suis les scores en direct ici.") });
-      return vu("L13c") ? null : E({ cle:"L13c", bas:true, suivant:true, txt:"✏️ "+t("Tes paris restent modifiables jusqu'à la clôture.") }); }
-    if(!vu("L13a")) return E({ cle:"L13a", bas:true, suivant:true,
-      txt:"🏁 "+t("Ton premier résultat ! Le duel revient à celui qui a gagné le plus d'argent. Mais pour marquer des points, il faut finir en positif : +2, et +1 de plus si tu gagnes aussi ton duel. Dessous, le détail de tes points.") });
-    if(!vu("L13b") && q('.navtab[onclick="goStandings()"]')) return E({ cle:"L13b", cibles:['.navtab[onclick="goStandings()"]'], toucher:true, txt:"📊 "+t("Touche <b>Classement</b> pour voir où tu en es dans la ligue.") });
+      if(md && md.dataset.commence==="1") return vu("L13d") ? null : E({ cle:"L13d", cibles:["#resMonDuel"], libre:true, suivant:true, place:"#resMonDuel", txt:"🔴 "+t("<b>Tes matchs ont commencé !</b> Suis les scores en direct ici.") });
+      return vu("L13c") ? null : E({ cle:"L13c", place:".box", bas:true, suivant:true, txt:"✏️ "+t("Tes paris restent modifiables jusqu'à la clôture.") }); }
+    if(q("#recapCountdown")) return null;   // ⟦AIDE-COURTE⟧ : rien pendant « Résultats dévoilés dans… »
+    const pts=q(".a2-res-points-head"), apP=pts && pts.parentElement && pts.parentElement.nextElementSibling;
+    if(!vu("L13a")) return E({ cle:"L13a", place:apP, sansDefile:!!apP, bas:true, suivant:true,
+      txt:"🏁 "+t("<b>Ton premier résultat !</b> +2 si tu finis en positif, +1 de plus si tu gagnes aussi ton duel.") });
+    if(!vu("L13b") && q('.navtab[onclick="goStandings()"]')) return E({ cle:"L13b", cibles:['.navtab[onclick="goStandings()"]'], toucher:true, txt:"📊 "+t("Touche <b>Classement</b> pour voir ta place.") });
     return null;
   }
   if(S.view!=="game") return null;
   if(L.status==="lobby"){
-    if(!org) return vu("L6c") ? null : E({ cle:"L6c", bas:true, suivant:true, txt:"⏳ "+t("Tu es inscrit ! Tu recevras une notification quand l'organisateur lancera la partie.") });
+    if(!org) return vu("L6c") ? null : E({ cle:"L6c", place:".a2-invite-card", bas:true, suivant:true, txt:"✅ "+t("<b>Tu es inscrit !</b> Une notification te préviendra quand la partie démarre.") });
     const n=(players||[]).filter(p=>!p.is_ai).length;
-    if(n>=2) return vu("L6b") || !q('[onclick="closeRegistration()"]') ? null : E({ cle:"L6b", cibles:['[onclick="closeRegistration()"]'],
-      txt:"🔒 "+t("Tout le monde est là ? Alors touche <b>Clôturer les inscriptions</b> : place au gage et aux enchères, puis le championnat démarre. Sinon, attends tes autres joueurs.") });
-    return vu("L6a") || !q('[onclick="shareInviteLink()"]') ? null : E({ cle:"L6a", cibles:['[onclick="shareInviteLink()"]'], toucher:true,
-      txt:"📤 "+t("Invite tes potes : touche <b>Partager le lien</b> pour leur envoyer, ou donne-leur le code.") });
+    if(n>=2) return vu("L6b") || !q('[onclick="closeRegistration()"]') ? null : E({ cle:"L6b", cibles:['[onclick="closeRegistration()"]'], libre:true, sansDefile:true, suivant:true, place:'[onclick="closeRegistration()"]',
+      txt:"🔒 "+t("<b>Tout le monde est là ?</b> Clôture les inscriptions. Sinon, attends tes autres joueurs.") });
+    return vu("L6a") || !q('[onclick="shareInviteLink()"]') ? null : E({ cle:"L6a", cibles:['[onclick="shareInviteLink()"]'], toucher:true, place:".a2-invite-card",
+      txt:"📤 "+t("<b>Invite tes potes :</b> envoie-leur le lien, ou donne-leur le code.") });
   }
   if(L.status==="prep"){
     if(S.ptab==="gages"){
       const rw=typeof isReward==="function" && isReward(), ta=q("textarea.enjeu-saisie"), go=q('button[onclick="setPtab(\'encheres\')"]:not([disabled])');
-      if(!vu("L7b") && ta) return E({ cle:"L7b", cibles:["textarea.enjeu-saisie", '[onclick^="openEnjeuIdeas("]'],
-        txt:(rw ? "🏆 "+t("Écris ce que tu offriras au champion si tu finis dernier. Pas d'idée ? Touche <b>Voir nos idées</b>.") : "🎭 "+t("Écris le gage que tu imposeras au dernier si tu finis champion. Pas d'idée ? Touche <b>Voir nos idées</b>."))
-          +" "+t("Les autres ne découvriront ton choix qu'une fois que tout le monde aura choisi.") });
-      if(!vu("L7c") && go) return E({ cle:"L7c", cibles:['button[onclick="setPtab(\'encheres\')"]'], toucher:true, txt:"💰 "+t("Touche <b>Passer aux enchères</b>.") });
+      if(!vu("L7b") && ta) return E({ cle:"L7b", cibles:["textarea.enjeu-saisie", '[onclick^="openEnjeuIdeas("]'], libre:true, place:ta.closest(".box"),
+        txt:rw ? "🏆 "+t("<b>Si tu finis dernier</b>, qu'offres-tu au champion ? Écris-le, ou pioche dans nos idées.") : "🎭 "+t("<b>Si tu finis champion</b>, quel gage pour le dernier ? Écris-le, ou pioche dans nos idées.") });
+      if(!vu("L7c") && go) return E({ cle:"L7c", cibles:['button[onclick="setPtab(\'encheres\')"]'], place:go, toucher:true, txt:"💰 "+t("Touche <b>Passer aux enchères</b>.") });
       return null;
     }
     if(S.ptab==="encheres"){
-      if(!vu("L8a") && q(".a2-enc-main")) return E({ cle:"L8a", cibles:[".a2-enc-main"], toucher:true, txt:"🃏 "+t("Touche un bonus pour voir ce qu'il fait.") });
+      if(!vu("L8a") && q(".a2-enc-main")) return E({ cle:"L8a", cibles:[".a2-enc-list"], libre:true, toucher:true, zone:".a2-enc-main", place:".a2-enc-list", txt:"🃏 "+t("Touche un bonus pour voir ce qu'il fait.") });
       const tot=[...document.querySelectorAll(".a2-enc-input")].reduce((a,x)=>a+(+x.value||0),0);
-      if(!vu("L8b") && !tot && q(".a2-enc-input")) return E({ cle:"L8b", cibles:[".a2-enc-input"], toucher:true,
-        txt:"💰 "+t("Mise en secret sur les bonus que tu veux, jusqu'à 40 € en tout. Chaque bonus va au plus offrant, qui paie sa mise sur son capital. Si tu ne le remportes pas, tu ne paies rien.") });
-      if(!vu("L8c") && tot>0 && q("#prepValidate:not([disabled])")) return E({ cle:"L8c", cibles:["#prepValidate"], toucher:true,
-        txt:"✅ "+t("Touche <b>Valider ma préparation</b>. Tu pourras encore changer tes enchères tant que la préparation n'est pas terminée.") });
+      if(!vu("L8b") && !tot && q(".a2-enc-input")) return E({ cle:"L8b", cibles:[".a2-enc-list"], libre:true, toucher:true, zone:".a2-enc-input", place:".a2-enc-list",
+        txt:"💰 "+t("<b>Mise en secret, {a} € en tout.</b> Le plus offrant remporte le bonus et paie sa mise ; les autres ne paient rien.",{a:SHOP_CAP}) });
+      if(!vu("L8c") && tot>0 && q("#prepValidate:not([disabled])")) return E({ cle:"L8c", cibles:["#prepValidate"], toucher:true, place:"#prepValidate",
+        txt:"✅ "+t("<b>Tes mises sont prêtes ?</b> Valide : tu peux encore les changer pendant la préparation.") });
       return null;
     }
-    if(!solo && !vu("L7a") && q('.a2-step-card[onclick="setPtab(\'gages\')"]:not(.done)')) return E({ cle:"L7a", cibles:['.a2-step-card[onclick="setPtab(\'gages\')"]'], toucher:true,
-      txt:"🎯 "+t("Avant la 1re journée, deux étapes : d'abord l'enjeu, puis les enchères de bonus. Touche <b>Commencer</b>.") });
+    if(!solo && !vu("L7a") && q('.a2-step-card[onclick="setPtab(\'gages\')"]:not(.done)')) return E({ cle:"L7a", cibles:['.a2-step-card[onclick="setPtab(\'gages\')"]'], place:'.a2-step-card[onclick="setPtab(\'gages\')"]', toucher:true,
+      txt:"🎯 "+t("<b>Deux étapes avant de jouer :</b> d'abord l'enjeu, puis les enchères de bonus.") });
     return null;
   }
   if(L.status==="truce"){
     if(!q("#essaibidbtn")) return null;
-    if(!vu("L15a")) return E({ cle:"L15a", bas:true, suivant:true, txt:"⏸️ "+t("C'est la trêve ! Tes bonus non joués sont perdus, mais tu reçois 40 € offerts pour en racheter aux enchères, avec les mêmes règles qu'au départ.") });
-    if(!vu("L15b")) return E({ cle:"L15b", cibles:[".a2-enc-main", "#essaibidbtn"], toucher:true,
-      txt:"💰 "+t("Mise sur les bonus que tu veux, puis touche <b>Valider mes enchères</b>. Même sans miser, valide : ce que tu ne dépenses pas s'ajoute à ton capital.") });
+    if(!vu("L15a")) return E({ cle:"L15a", place:".a2-enc-budget", bas:true, suivant:true, txt:"⏸️ "+t("<b>C'est la trêve !</b> Bonus non joués perdus, mais {a} € offerts pour en racheter.",{a:SHOP_CAP}) });
+    if(!vu("L15b")) return E({ cle:"L15b", cibles:[".a2-enc-list", "#essaibidbtn"], libre:true, toucher:true, place:".a2-enc-list",
+      txt:"💰 "+t("<b>Mise, puis valide.</b>")+(typeof treveRegleReliquat==="function" && treveRegleReliquat() ? " "+t("Même sans miser : ce que tu ne dépenses pas s'ajoute à ton capital.") : "") });
     return null;
   }
   if(L.status!=="running") return null;
   // choix des 5 matchs (je reçois la journée)
   if(q(".a2-msel-btn")){
     const n=(typeof selChosen!=="undefined" && selChosen) ? selChosen.length : 0;
-    if(n<5) return vu("L9a") ? null : E({ cle:"L9a", cibles:[".a2-msel-btn:not(.on)"], toucher:true,
-      txt:"🏠 "+t("Tu reçois cette journée : c'est toi qui choisis les 5 matchs du duel. Ton adversaire pariera sur les mêmes. Touche <b>SÉLECTIONNER</b> sur 5 matchs.") });
-    return vu("L9b") ? null : E({ cle:"L9b", cibles:[".a2-pronos-validate"], txt:"✅ "+t("Tes 5 matchs sont prêts : touche <b>Valider mes 5 matchs</b>.") });
+    if(n<5) return vu("L9a") ? null : E({ cle:"L9a", cibles:[], libre:true, toucher:true, zone:".a2-msel-btn", place:".a2-msel-card",
+      txt:"🏠 "+t("<b>À toi de choisir les 5 matchs du duel.</b> Ton adversaire pariera sur les mêmes.") });
+    return vu("L9b") ? null : E({ cle:"L9b", cibles:[".a2-pronos-validate"], place:".a2-pronos-validate", txt:"✅ "+t("Tes 5 matchs sont prêts : touche <b>Valider mes 5 matchs</b>.") });
   }
   // pronos et mises
   const sub=q("#betSubmit");
   if(sub && typeof bet!=="undefined" && bet && Array.isArray(bet.picks)){
     const cartes=[...document.querySelectorAll(".a2-pronos-mcard")];
-    if(!vu("L10a") && cartes[0]) return E({ cle:"L10a", cibles:[cartes[0].querySelector(".a2-pronos-odds-btn")].filter(Boolean), toucher:true, zone:".a2-pronos-mcard .a2-pronos-odds-btn",   /* ⟦AIDE-L-SUITE⟧ 21/12 : n'importe quel prono */
-      txt:"🎯 "+t("Pour chaque match, touche le résultat que tu prévois : la victoire d'une équipe, ou <b>N</b> pour un match nul. Les chiffres sont les cotes : plus une cote est haute, plus elle rapporte, mais moins elle a de chances de passer.") });
+    if(!vu("L10a") && cartes[0]) return E({ cle:"L10a", cibles:[cartes[0].querySelector(".a2-pronos-odds-btn-row")].filter(Boolean), libre:true, toucher:true, zone:".a2-pronos-mcard .a2-pronos-odds-btn", place:cartes[0],   /* ⟦AIDE-L-SUITE⟧ 21/12 : n'importe quel prono */
+      txt:"🎯 "+t("<b>Qui va gagner ?</b> Touche ton prono sur chaque match. Plus la cote est haute, plus ça rapporte, mais plus c'est risqué.") });
     const mise=i=>cartes[i] && cartes[i].querySelector(".a2-pronos-stake-field input");
-    if(!vu("L10b") && mise(0)) return E({ cle:"L10b", cibles:[mise(0)], toucher:true, zone:".a2-pronos-stake-field input",
-      txt:"💶 "+t("Mets une mise sur chaque match, 1 € minimum. Si ton prono passe, tu gagnes ta mise × la cote ; sinon, tu la perds. Celui qui gagne le plus d'argent sur la journée remporte le duel.") });
+    if(!vu("L10b") && mise(0)) return E({ cle:"L10b", cibles:[mise(0)], libre:true, toucher:true, zone:".a2-pronos-stake-field input", place:cartes[0],
+      txt:"💰 "+t("<b>Combien tu mises ?</b> 1 € minimum par match. Celui qui gagne le plus d'argent remporte le duel.") });
     const k=bet.picks.findIndex(b=>!((+b.stake||0)>=1));
     if(k>=0){ if(!vu("L10c") && mise(k) && document.activeElement!==mise(k)) return E({ cle:"L-doigt", sansBulle:true, cibles:[mise(k)] }); return null; }   // doigt seul, match suivant
-    if(bet.captain<0) return vu("L10c") ? null : E({ cle:"L10c", cibles:[".a2-pronos-cap-btn"], toucher:true, zone:".a2-pronos-cap-btn",
-      txt:"👑 "+t("Choisis ton match favori : son gain et sa perte comptent double. C'est obligatoire pour valider.") });
-    if(!vu("L10d") && q('.cardchip[onclick^="selCard("]')) return E({ cle:"L10d", cibles:['.cardchip[onclick^="selCard("]'], toucher:true, zone:'.cardchip[onclick^="selCard("]',   /* ⟦AIDE-L-BONUS⟧ 21/12 : sans bonus en main, pas d'étape */
-      txt:"🃏 "+(AIDE.guide ? t("Tu peux jouer un bonus ici.") : t("Tu peux jouer un bonus par journée. Touche-le pour voir ce qu'il fait : tu pourras toujours le retirer. C'est optionnel.")) });
-    if(!vu("L10e") && !sub.disabled) return E({ cle:"L10e", cibles:["#betSubmit"], toucher:true,
-      txt:"✅ "+t("Tout est prêt ? Touche <b>Valider mes pronostics</b>. Tu pourras encore les modifier jusqu'à la clôture.") });
+    if(bet.captain<0) return vu("L10c") ? null : E({ cle:"L10c", cibles:[...document.querySelectorAll(".a2-pronos-cap-btn")], libre:true, toucher:true, zone:".a2-pronos-cap-btn", place:cartes[0],
+      txt:"👑 "+t("<b>Ton match favori ?</b> Son gain et sa perte comptent double. Obligatoire pour valider.") });
+    const bonusB=q('.cardchip[onclick^="selCard("]');
+    if(!vu("L10d") && bonusB) return E({ cle:"L10d", cibles:[bonusB.parentElement], libre:true, suivant:true, toucher:true, zone:'.cardchip[onclick^="selCard("]', place:bonusB.closest(".box"),   /* ⟦AIDE-L-BONUS⟧ 21/12 : sans bonus en main, pas d'étape */
+      txt:"🃏 "+t("<b>Un bonus ? C'est facultatif.</b> Touche-en un pour voir ce qu'il fait.") });
+    if(!vu("L10e") && !sub.disabled) return E({ cle:"L10e", cibles:["#betSubmit"], place:"#betSubmit", toucher:true,
+      txt:"✅ "+t("<b>Tout est prêt ?</b> Valide : tu peux encore modifier jusqu'à la clôture.") });
     return null;
   }
   // attente des résultats
   if(q(".submitted-head") && !vu("L12")){
-    if(L.data_mode==="real") return E({ cle:"L12", bas:true, suivant:true, txt:"⏳ "+t("C'est validé ! Les pronos de ton adversaire se dévoilent à la clôture. Les résultats arrivent après les matchs : tu recevras une notification.") });
-    if(!solo) return E({ cle:"L12", bas:true, suivant:true, txt:"⏳ "+t("C'est validé ! Les résultats tombent dès que tout le monde a validé, au plus tard 12 h après l'ouverture des pronos : tu recevras une notification.") });
+    const pV=q(".submitted-head").closest(".box");
+    if(L.data_mode==="real") return E({ cle:"L12", place:pV, bas:true, suivant:true, txt:"✅ "+t("<b>C'est validé !</b> Résultats après les matchs : une notification te préviendra.") });
+    if(!solo) return E({ cle:"L12", place:pV, bas:true, suivant:true, txt:"✅ "+t("<b>C'est validé !</b> Résultats dès que tout le monde a joué, 12 h au plus après l'ouverture.") });
   }
   return null;
 }
@@ -30776,20 +30795,20 @@ function aideEtape(){
   const lim=todo.filter(x=>x.kind==="choix" || x.kind==="pronos" || x.kind==="prep").sort((a,b)=>(a.deadline||9e15)-(b.deadline||9e15))[0];
   if(lim){
     const h=aideQuand(lim.deadline);
-    const txt = lim.kind==="prep" ? t("Ta ligue se prépare ! Vote le gage et place tes enchères avant le début de la saison.")
+    const txt = lim.kind==="prep" ? t("Ta ligue se prépare ! Choisis l'enjeu et place tes enchères.")
       : (lim.kind==="choix" && !lim.auto) ? (h ? t("C'est toi qui choisis les matchs de ce duel ! Tu as jusqu'à {h}.",{h}) : t("C'est toi qui choisis les matchs de ce duel !"))
-      : (h ? t("À toi de parier ! Choisis tes équipes et ta mise avant {h}. Celui qui gagne le plus d'argent remporte le duel.",{h})
-           : t("À toi de parier ! Choisis tes équipes et ta mise. Celui qui gagne le plus d'argent remporte le duel."));
+      : (h ? t("À toi de parier ! Choisis tes équipes et ta mise avant {h}.",{h})
+           : t("À toi de parier ! Choisis tes équipes et ta mise."));
     return { cle:"lim:"+lim.kind+":"+lim.lg.id+":"+(lim.lg.current_day|0), cible:ligneL(lim), txt:"👆 "+nomL(lim)+txt };
   }
   // 3. enchères de trêve
   const tb=todo.find(x=>x.kind==="trevebid");
   if(tb){ const d=aideJour(tb.deadline);
-    return { cle:"trevebid:"+tb.lg.id, cible:ligneL(tb), txt:"👆 "+nomL(tb)+(d ? t("C'est la trêve ! Tu as 40 € pour recruter des bonus aux enchères avant le {d}. Ce que tu ne dépenses pas est ajouté à ton capital.",{d})
-      : t("C'est la trêve ! Tu as 40 € pour recruter des bonus aux enchères. Ce que tu ne dépenses pas est ajouté à ton capital.")) }; }
+    return { cle:"trevebid:"+tb.lg.id, cible:ligneL(tb), txt:"👆 "+nomL(tb)+(d ? t("C'est la trêve ! Tu as 40 € pour racheter des bonus aux enchères avant le {d}.",{d})
+      : t("C'est la trêve ! Tu as 40 € pour racheter des bonus aux enchères.")) }; }
   // 4. Rush
   if(r && !r.commence){ const c=document.querySelector("#nvPremierDuel") ? "#nvPremierDuel" : "#nvDecouvrirRush";
-    return { cle:"rpremier", cible:c, txt:"👆 "+t("Lance ton premier duel : choisis un vrai match, mise, et affronte un autre joueur. Gagne des points pour monter de division.") }; }
+    return { cle:"rpremier", cible:c, txt:"👆 "+t("Lance ton premier duel : un vrai match, ta mise, un adversaire. Marque des points pour monter !") }; }
   // duel en cours + un autre permis : même règle que le paquet Rush (ajoutS : multi actif, rien à découvrir, peut_parier, un duel ouvert)
   const ER=NV.rush.etat && NV.rush.etat.reel;
   const ouv=nvOuverts(ER);   // ⟦OUVERTS-REPLIES⟧
@@ -30877,9 +30896,9 @@ function aideEtape(){
 function aideBadgeHTML(){ return `<button type="button" class="aide-badge" id="aideMaestro" onclick="aideQuestion()" aria-label="${t("Aide")}" title="${t("Aide")}"><span class="aide-tete"><img src="${AIDE_IMG}" alt=""></span><span class="aide-pill">${t("Aide")}</span></button>`; }
 function aideBulleHTML(e, bienvenue){
   const pseudo=esc((AUTH&&AUTH.name)||""), av=`<span class="aide-av"><img src="${AIDE_IMG}" alt=""></span>`;
-  if(bienvenue) return `${av}<div class="aide-txt">👋 ${t("Salut {a}, je suis le Maestro ! Touche-moi quand tu veux, sur n'importe quelle page, pour que je te guide.",{a:pseudo})}<br>🏠 ${t("La maison, en haut, te ramène toujours à l'Accueil.")}
+  if(bienvenue) return `${av}<div class="aide-txt">👋 ${t("<b>Salut {a}, je suis le Maestro !</b> Besoin d'aide ? Touche-moi.",{a:pseudo})}<br>🏠 ${t("La maison : retour à l'Accueil.")}
     <div><button type="button" class="aide-ok" id="aideOk" onclick="aideBienvenueVue()">${t("C'est parti !")}</button></div></div>`;
-  const info=!e.suivant && !e.choix && (e.ok || !(e.cibles || e.cible) || e.entre);   // ⟦AIDE-QUESTIONS⟧ Q16 : bulle d'information → « OK 👍 »
+  const info=!e.suivant && !e.choix && !e.libre && (e.ok || !(e.cibles || e.cible) || e.entre);   // ⟦AIDE-QUESTIONS⟧ Q16 : bulle d'information → « OK 👍 »
   const ch=e.choix ? `<div class="aide-choix">${e.choix.map((c,i)=>`<button type="button" class="aq-choix" data-fin="${i}" onclick="aideFinChoix(${i})">${c.l}</button>`).join("")}</div>` : "";
   return `${av}<div class="aide-txt">${e.txt}${ch}${e.suivant ? `<div><button type="button" class="aide-ok" id="aideSuivant" onclick="aideLSuivant()">${t("OK 👍")}</button></div>` : (info && e.ligue) ? `<div><button type="button" class="aide-ok" id="aideOkInfo" onclick="aideLSuivant()">${t("OK 👍")}</button></div>` : ""}</div><button type="button" class="aide-x" id="aideFermer" onclick="${e.ligue ? "aideLSuivant()" : "aideFermer()"}" aria-label="${t("Fermer")}">×</button>`;
 }
@@ -30908,10 +30927,17 @@ function aideSur(el, h){   // e.sur : l'encadré remplacé par la bulle devient 
   if(h==null) return; const v=Math.round(h)+"px"; if(el.style.minHeight!==v) el.style.minHeight=v; }
 // Cale en bas de page tant qu'une bulle agrandit la page (e.sur / e.entre) : une page à peine plus longue que l'écran tenait
 // d'un coup en entier quand la barre d'adresse de Safari se replie, et Safari la renvoyait en haut (vidéo d'Hervé 20/12).
-function aideCale(on){ let c=document.getElementById("aideCale");
-  if(!on || !AIDE.racine || !AIDE.racine.isConnected){ if(c) c.remove(); return; }
+function aideCale(on){ let c=document.getElementById("aideCale"); const rac=AIDE.racine===document.body ? (document.getElementById("app") || document.body) : AIDE.racine;
+  if(!on || !rac || !rac.isConnected){ if(c) c.remove(); return; }
   if(!c){ c=document.createElement("div"); c.id="aideCale"; c.setAttribute("aria-hidden","true"); c.style.height="120px"; }
-  if(c.parentNode!==AIDE.racine || c.nextElementSibling) AIDE.racine.appendChild(c); }
+  if(c.parentNode!==rac || c.nextElementSibling) rac.appendChild(c); }
+// ⟦AIDE-COURTE⟧ nouvelle étape posée dans la page : bulle + haut du bloc montré à l'écran, UNE fois (rien pendant une saisie)
+function aideAmener(){ const b=document.getElementById("aideBulle"), e=AIDE.e; if(!b || !e || !e.place || e.sansDefile) return;
+  const tb=document.getElementById("topBar"), haut=(tb ? Math.max(0, tb.getBoundingClientRect().bottom) : 0)+8, fin=aideBasUtile()-10;
+  const r=b.getBoundingClientRect(), c=AIDE.cible && AIDE.cible.getBoundingClientRect(); let h=r.top, bb=r.bottom;
+  if(c && c.height>0){ h=Math.min(h, c.top); bb=Math.max(bb, Math.min(c.bottom, c.top+90)+(e.libre ? 0 : 46)); }
+  if(h>=haut && bb<=fin) return;
+  const dy=(h<haut || bb-h>fin-haut) ? h-haut : bb-fin; if(Math.abs(dy)>1) window.scrollBy(0, Math.round(dy)); }
 function aideRetirerBulle(){ const b=document.getElementById("aideBulle"); if(b) b.remove(); aideEspace(null); aideSur(null); aideCale(false); }
 function aideNettoyer(){ aideRetirerDoigt(); aideRetirerBulle(); }
 function aideVisible(r){ return r.width>0 && r.height>0 && r.bottom>0 && r.top<window.innerHeight; }
@@ -30928,7 +30954,7 @@ function aidePlacerDoigts(){
   const sx=window.scrollX||0, sy=window.scrollY||0;
   if((AIDE.doigts||[]).some(o=>!o.cible.isConnected)) aideRetirerDoigt();
   (AIDE.doigts||[]).forEach(o=>{ const q=o.cible.getBoundingClientRect();
-    if((AIDE.e && AIDE.e.visite) || !(q.width>0 && q.height>0)){ o.el.style.display="none"; return; }
+    if((AIDE.e && (AIDE.e.visite || AIDE.e.libre)) || !(q.width>0 && q.height>0)){ o.el.style.display="none"; return; }
     o.el.style.display="";
     if(aideFixe(o.cible)){ o.el.classList.add("fixe"); o.el.style.left=Math.round(q.left+q.width/2-28)+"px"; o.el.style.top=Math.round(q.top-62)+"px"; return; }   // ⟦AIDE-LIGUES⟧ onglets du bas
     // ⟦AIDE-L-DOIGT⟧ 21/12 (Hervé) : pendant la saisie (clavier ouvert, onglets remontés) le doigt s'efface ; cible étroite (👑) : pointe au milieu
@@ -30950,11 +30976,24 @@ function aidePlacerBulle(){
     bu.style.width=Math.round(rh.width)+"px"; bu.style.left=Math.round(rh.left+sx)+"px"; bu.style.top=Math.round(rh.bottom+sy+marge)+"px";
     bu.style.setProperty("--q", "28%"); bu.classList.remove("pointe-bas","pointe-haut"); bu.classList.add("pointe-deux");
     aideEspace(basB, bu.offsetHeight+marge+18); aideCale(true); bu.style.visibility=""; return; }
+  // ⟦AIDE-COURTE⟧ 28/12 : bulle posée DANS la page, dans un espace ouvert juste avant le bloc `place` — elle ne recouvre rien
+  const pl=(e && e.place && bu.dataset.cle===e.cle) ? (typeof e.place==="string" ? document.querySelector(e.place) : e.place) : null;
+  if(pl && pl.isConnected && pl.getBoundingClientRect().width>0){ aideSur(null);
+    if(AIDE.espace!==pl) aideEspace(null);
+    const rl=pl.getBoundingClientRect(), m0=AIDE.espace===pl ? +pl.dataset.aideM0||0 : (pl.dataset.aideM0=String(parseFloat(getComputedStyle(pl).marginTop)||0), +pl.dataset.aideM0);
+    bu.style.width=Math.round(Math.max(rl.width, Math.min(300, vw-24)))+"px"; bu.classList.remove("pointe-bas","pointe-haut");
+    aideEspace(pl, Math.max(m0,8)+bu.offsetHeight+16); aideCale(true);
+    const rp=pl.getBoundingClientRect(), cp=AIDE.cible ? AIDE.cible.getBoundingClientRect() : null, large=cp && cp.width>rp.width*0.6;
+    const lft=Math.max(8, Math.min(vw-bu.offsetWidth-8, rp.left));
+    bu.style.left=Math.round(lft+sx)+"px"; bu.style.top=Math.round(rp.top-bu.offsetHeight-12+sy)+"px";
+    bu.style.setProperty("--q", Math.round(cp && !large ? Math.max(24, Math.min(bu.offsetWidth-24, cp.left+cp.width/2-lft)) : bu.offsetWidth/2)+"px");
+    if(cp || e.libre) bu.classList.add(cp && cp.bottom<=rp.top-bu.offsetHeight ? "pointe-haut" : "pointe-bas");
+    bu.style.visibility=""; return; }
   aideEspace(null);
   // bulle À LA PLACE d'un encadré (e.sur) : posée sur lui, sous les doigts des boutons du dessus ; pointes vers le haut et le bas
   const surB=(e && e.sur && acc && bu.dataset.cle===e.cle) ? acc.querySelector(e.sur) : null;
   if(surB){ aideSur(surB, null); const rs=surB.getBoundingClientRect(); let top=rs.top;
-    (AIDE.doigts||[]).forEach(o=>{ const q=o.cible.getBoundingClientRect(); if(q.bottom<=rs.top+4) top=Math.max(top, q.bottom-14+60+4); });
+    if(!e.libre) (AIDE.doigts||[]).forEach(o=>{ const q=o.cible.getBoundingClientRect(); if(q.bottom<=rs.top+4) top=Math.max(top, q.bottom-14+60+4); });
     bu.style.width=Math.round(rs.width)+"px"; bu.style.left=Math.round(rs.left+sx)+"px"; bu.style.top=Math.round(top+sy)+"px";
     const c0=(AIDE.doigts||[])[0], qx=c0 ? (c0.cible.getBoundingClientRect().left+c0.cible.getBoundingClientRect().width/2-rs.left) : rs.width*0.28;
     bu.style.setProperty("--q", Math.round(Math.max(24, Math.min(rs.width-24, qx)))+"px"); bu.classList.remove("pointe-bas","pointe-haut"); bu.classList.add("pointe-deux");
@@ -30967,13 +31006,13 @@ function aidePlacerBulle(){
   if(e && e.ligue && AIDE.cible && aideFixe(AIDE.cible)){   // onglet du bas : bulle fixe au-dessus du doigt
     const r0=AIDE.cible.getBoundingClientRect(), bw=bu.offsetWidth, bh=bu.offsetHeight, ax0=r0.left+r0.width/2, l0=Math.max(12, Math.min(vw-bw-12, ax0-bw*0.5));
     bu.classList.add("fixe","pointe-bas"); bu.classList.remove("pointe-haut"); bu.style.visibility="";
-    bu.style.left=Math.round(l0)+"px"; bu.style.top=Math.round(Math.max(8, r0.top-(e.visite ? 4 : 66)-bh-12))+"px"; bu.style.setProperty("--q", Math.round(Math.max(22, Math.min(bw-22, ax0-l0)))+"px"); return; }
+    bu.style.left=Math.round(l0)+"px"; bu.style.top=Math.round(Math.max(8, r0.top-(e.visite || e.libre ? 4 : 66)-bh-12))+"px"; bu.style.setProperty("--q", Math.round(Math.max(22, Math.min(bw-22, ax0-l0)))+"px"); return; }
   let ax=null, r=null;
   if(AIDE.cible){ r=AIDE.cible.getBoundingClientRect(); if(!(r.width>0 && r.height>0)){ bu.style.visibility="hidden"; return; } ax=r.right-46; }
   bu.style.visibility="";
   const bw=bu.offsetWidth, bh=bu.offsetHeight;
   let top, bas, fixe=false;
-  if(r){ top=r.top-bh-12; bas=true; if(top<haut+6){ top=r.bottom+(e && e.visite ? 16 : 50); bas=false; } }
+  if(r){ top=r.top-bh-12; bas=true; if(top<haut+6){ top=r.bottom+(e && (e.visite || e.libre) ? 16 : 50); bas=false; } }
   else { const b=document.getElementById("aideMaestro"); if(!b){ bu.style.visibility="hidden"; return; }
     const br=b.getBoundingClientRect(), pl=b.querySelector(".aide-pill"), pb=pl ? pl.getBoundingClientRect().bottom : br.bottom; ax=br.left+br.width/2; top=Math.max(br.bottom, pb)+13; bas=false;
     const pos=tb ? getComputedStyle(tb).position : ""; fixe=(pos==="fixed" || pos==="sticky"); }   // sous le Maestro : suit la barre du haut
@@ -31003,7 +31042,7 @@ function aideMaj(){
   const e=pg.etape();
   aideGuideSuivre(e);
   // ⟦AIDE-LIGUES⟧ bulle « une fois » montrée assez longtemps puis disparue (action faite, écran quitté) : vue
-  const av=AIDE.e; if(av && av.ligue && AIDE_LCLE.test(av.cle||"") && (!e || e.cle!==av.cle) && Date.now()-(AIDE.lDepuis||0)>1000) aideLMarquer(av.cle);
+  const av=AIDE.e; if(av && av.ligue && AIDE_LCLE.test(av.cle||"") && (!e || e.cle!==av.cle) && (!av.sansDefile || AIDE.lVue===av.cle) && Date.now()-(AIDE.lDepuis||0)>1000) aideLMarquer(av.cle);
   if(e && (!av || av.cle!==e.cle)) AIDE.lDepuis=Date.now();
   if(!e && !bienvenue){ AIDE.e=null; aideNettoyer(); return; }
   AIDE.e=e; AIDE.racine=acc;
@@ -31014,7 +31053,10 @@ function aideMaj(){
   aideDoigtsMaj(cibles);
   const cible=cibles[0] || null;
   // nouvelle étape : amener le bouton à l'écran
-  if(cle!==AIDE.vueCle){ AIDE.vueCle=cle; if(cible && !AIDE.guide && !aideFixe(cible)){ const r=cible.getBoundingClientRect();   // ⟦AIDE-DOIGT-VISIBLE⟧ 23/12 (Hervé) : bouton visé sous la barre d'onglets / hors écran → amené à l'écran
+  const saisie=document.activeElement, tape=!!(saisie && /^(INPUT|TEXTAREA)$/.test(saisie.tagName) && saisie!==cible), pose=!!(!bienvenue && e && e.place);
+  let amener=false;   // ⟦AIDE-COURTE⟧ jamais de défilement pendant que le joueur écrit (l'étape suivante apparaissait dès le 1er chiffre tapé)
+  if(pose && !tape && cle!==AIDE.vueCle){ AIDE.vueCle=cle; amener=true; }
+  if(!pose && cle!==AIDE.vueCle){ AIDE.vueCle=cle; if(cible && !AIDE.guide && !aideFixe(cible)){ const r=cible.getBoundingClientRect();   // ⟦AIDE-DOIGT-VISIBLE⟧ 23/12 (Hervé) : bouton visé sous la barre d'onglets / hors écran → amené à l'écran
       if(r.height>0 && (r.bottom>aideBasUtile()-4 || r.top<0)) try{ cible.scrollIntoView({block:"center"}); }catch(x){} }
     if(cible && AIDE.guide){ const r=cible.getBoundingClientRect();
     if(aideGrand(cible)){ if(!(r.top>250 && r.top<window.innerHeight*0.5)) window.scrollBy(0, r.top-260); }   // 22/12 N8b : bloc plus haut que l'écran → son HAUT à l'écran (place pour la bulle au-dessus)
@@ -31025,7 +31067,8 @@ function aideMaj(){
     if(!bu){ bu=document.createElement("div"); bu.id="aideBulle"; bu.className="aide-bulle"; bu.style.visibility="hidden"; }
     if(bu.dataset.cle!==cle || bu.dataset.h!==h){ bu.dataset.cle=cle; bu.dataset.h=h; bu.innerHTML=html; }
     if(bu.parentNode!==document.body) document.body.appendChild(bu); }
-  aidePlacer();
+  aidePlacer(); if(amener && !ferme){ aideAmener(); aidePlacer(); }
+  if(e && e.sansDefile && AIDE.lVue!==e.cle){ const b=document.getElementById("aideBulle"), rb=b && b.getBoundingClientRect(); if(rb && rb.top>=0 && rb.bottom<=aideBasUtile()) AIDE.lVue=e.cle; }   // posée plus bas dans la page : « vue » seulement si elle est passée à l'écran
 }
 /* 21/12 (Hervé : « comment réactiver une info qu'on aurait déjà lue ? ») — rallumer le Maestro = il reprend TOUS ses conseils, une fois
    chacun, là où ils servent (Accueil, Ligues, Rush) ; dans Rush, même pour un joueur déjà installé (revoirRush), jusqu'à ce qu'on l'éteigne. */
@@ -31195,7 +31238,7 @@ function aideEtapesVisite(){
   } else if(S.leagueId && S.view==="game"){
     add(".a2-pronos-odds-btn", "🎯 "+t("Touche le résultat que tu prévois pour chaque match : une équipe, ou <b>N</b> pour un nul."));
     add(".a2-pronos-stake-field input", "💰 "+t("Ta mise sur ce match : si ton prono passe, tu gagnes ta mise × la cote."));
-    add(".a2-pronos-cap-btn", "⭐ "+t("Ton match favori : son gain compte double."));
+    add(".a2-pronos-cap-btn", "👑 "+t("Ton match favori : son gain et sa perte comptent double."));
     add('.cardchip[onclick^="selCard("]', "🃏 "+t("Tes bonus : touche-en un pour voir ce qu'il fait, puis le jouer sur cette journée."));
     add("#betSubmit", "✅ "+t("Ce bouton enregistre tes pronos. Tu peux les modifier jusqu'à la clôture."));
   } else if(S.leagueId && S.view==="results"){
@@ -31242,7 +31285,7 @@ function aideEtapeGuide(){
   if(S.view==="home" && !S.leagueId){
     if(g.quoi==="lg_creer" && q("#qgCreer")) return E({ cle:"G1", cibles:["#qgCreer"], toucher:true, txt:"➕ "+t("Touche <b>Créer</b> : je t'accompagne étape par étape.") });
     if(g.quoi==="lg_rejoindre" && q("#qgRejoindre")) return E({ cle:"G1", cibles:["#qgRejoindre"], toucher:true, txt:"🔑 "+t("Touche <b>Rejoindre</b>, puis tape le code de la ligue de ton pote.") });
-    if(g.quoi==="lg_autre_ligue" && q("#qgCreer")) return E({ cle:"G1", cibles:["#qgCreer", "#qgRejoindre"].filter(x=>q(x)), toucher:true, txt:"➕ "+t("Touche <b>Créer</b> pour ta propre ligue, ou <b>Rejoindre</b> pour celle d'un pote, avec son code.") });
+    if(g.quoi==="lg_autre_ligue" && q("#qgCreer")) return E({ cle:"G1", cibles:["#qgCreer", "#qgRejoindre"].filter(x=>q(x)), libre:true, toucher:true, txt:"➕ "+t("Touche <b>Créer</b> pour ta propre ligue, ou <b>Rejoindre</b> pour celle d'un pote, avec son code.") });
   }
   return null;
 }
@@ -32632,7 +32675,7 @@ const invAideOrigine=aideEtape;
 aideEtape=function(){
   const b=document.querySelector('#v2AFaire .inv-l[data-agir="1"]'), r=nvRushOk() ? nvRushMode("reel") : null;
   if(b && (!r || !r.commence || AIDE.simu)){ const T=b.dataset.inv;
-    return { cle:"inv:"+b.id, cible:"#"+CSS.escape(b.id), txt:"👆 "+(T==="defi" ? t("On te défie ! Touche ici, choisis qui va gagner et ta mise.") : t("Touche ici pour commencer : choisis un vrai match, puis fais ton pari."))+" "+t("Tout se joue avec de l'argent fictif, jamais du vrai.") }; }
+    return { cle:"inv:"+b.id, cible:"#"+CSS.escape(b.id), txt:"👆 "+(T==="defi" ? t("On te défie ! Touche ici, choisis qui va gagner et ta mise.") : t("Touche ici pour commencer : choisis un match, puis fais ton pari."))+" "+t("Argent fictif, jamais du vrai.") }; }
   return invAideOrigine.apply(this, arguments);
 };
 // 9. Notifications : proposées après le premier pari, quand elles servent (« Préviens-moi du résultat »), plus à l'inscription.
@@ -32708,7 +32751,7 @@ const INV_EN={ "Mise à jour de Tactizo…":"Updating Tactizo…", "Quelques sec
   "Google ne marche pas ici : utilise Apple ou ton e-mail, ou ouvre tactizo.com dans ton navigateur.":"Google doesn't work here: use Apple or your email, or open tactizo.com in your browser.", "On prépare ta partie…":"Getting your game ready…",
   "commence aujourd'hui":"starts today", "commence demain":"starts tomorrow", "commence dans {n} jours":"starts in {n} days", "finit aujourd'hui":"ends today", "finit demain":"ends tomorrow", "Un Challenge entre amis":"A Challenge with friends", "Crée un challenge entre amis":"Create a challenge with friends", "finit dans {n} jours":"ends in {n} days",
   "{a} te défie":"{a} challenges you", "Terminé · voir le podium":"Over · see the podium", "Derniers résultats en attente":"Waiting for the last results", "Joue ton premier duel":"Play your first duel", "Jouer":"Play", "Voir":"View", "{a} sur {b}":"{a} of {b}", "Le championnat commence quand tout le monde est là":"The championship starts once everyone is in",
-  "Ton premier duel":"Your first duel", "Choisis un match et tente ta chance":"Pick a match and try your luck", "Relever le défi":"Take the challenge", "On te défie ! Touche ici, choisis qui va gagner et ta mise.":"You've been challenged! Tap here, pick who will win and your stake.", "Touche ici pour commencer : choisis un vrai match, puis fais ton pari.":"Tap here to start: pick a real match, then place your bet.", "Tout se joue avec de l'argent fictif, jamais du vrai.":"It's all play money, never real money.",
+  "Ton premier duel":"Your first duel", "Choisis un match et tente ta chance":"Pick a match and try your luck", "Relever le défi":"Take the challenge", "On te défie ! Touche ici, choisis qui va gagner et ta mise.":"You've been challenged! Tap here, pick who will win and your stake.", "Touche ici pour commencer : choisis un match, puis fais ton pari.":"Tap here to start: pick a real match, then place your bet.", "Tout se joue avec de l'argent fictif, jamais du vrai.":"It's all play money, never real money.",
   "C'est joué !":"You're in!", "Tu veux savoir dès que le match est fini ?":"Want to know as soon as the match is over?", "Préviens-moi du résultat":"Notify me of the result", "Plus tard":"Later", "Tu participes à {a} 🏆":"You're in {a} 🏆"
 };
 Object.keys(INV_EN).forEach(k=>{ if(EN[k]==null) EN[k]=INV_EN[k]; });
