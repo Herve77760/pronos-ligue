@@ -3151,7 +3151,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.152";
+const APP_VERSION = "v8.557.153";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -14569,6 +14569,7 @@ window.addEventListener("message", e=>{
   if(RSV.debit.length>=60) return rsvPoster(src, { type:"reponse", id, ok:false, code:"debit" });
   RSV.debit.push(t0); RSV.enCours[fn]=true;
   rsvAppeler(fn, args).then(r=>{ RSV.enCours[fn]=false;
+    try{ if(r.ok && fn==="rush_marquer_decouvert" && args.p_mode==="reel") CLO.lu=Date.now()-290000; }catch(e){}   // ⟦CLOCHE-APRES-RESULTAT⟧ relue dans 10 s
     try{ if(r.ok && fn==="rush_challenge" && args.p_action==="classement") nvChPont(args.p_id, r.data); }catch(e){}   // ⟦CHALLENGE-ACCUEIL⟧
     try{ if(r.ok && fn==="rush_challenge" && ["creer","rejoindre","quitter","retirer","supprimer"].indexOf(args.p_action)>=0){ NV.ch.lu=0; nvChCharger(true); } }catch(e){}   // ⟦CHALLENGE-ACCUEIL-FRAIS⟧ 27/12 (Hervé : challenge supprimé encore affiché sur l'Accueil) : créé, rejoint, quitté, supprimé → l'Accueil est relu aussitôt
     rsvPoster(src, r.ok ? { type:"reponse", id, ok:true, data:r.data } : { type:"reponse", id, ok:false, code:r.code }); });
@@ -14888,7 +14889,7 @@ async function chbPrefsBasculer(){
   if(r && r.ok===true){ CHBL.prefs=r; CHBL.prefsLu=Date.now(); render(); } else toast(t("Envoi impossible pour le moment."));
 }
 Object.assign(EN, {
-  "Toi":"You", "Ta réponse :":"Your reply:", "Répondre":"Reply", "Choisis ta phrase pour {a} :":"Pick your line for {a}:", "Nouvelles":"News", "Nouvelles : {a} non lue(s)":"News: {a} unread", "à l'instant":"just now", "il y a {a} h":"{a} h ago", "monte en {a}":"moves up to {a}", ": nouveau record, {a}":": new record, {a}", "a relevé un défi de la semaine":"completed a weekly challenge", "Palmarès Rush de {a} publié":"Rush honours for {a} published", "a rejoint {a}":"joined {a}", "Rien de neuf cette semaine.":"Nothing new this week.", "+ emoji :":"+ emoji:", "Chambrer {a}":"Tease {a}",
+  "Toi":"You", "Ta réponse :":"Your reply:", "Répondre":"Reply", "Choisis ta phrase pour {a} :":"Pick your line for {a}:", "Nouvelles":"News", "Voir mon résultat":"See my result", "🎁 Découvre d'abord ton résultat Rush : tes nouvelles t'attendent juste après.":"🎁 See your Rush result first: your news is waiting right after.", "Nouvelles : {a} non lue(s)":"News: {a} unread", "à l'instant":"just now", "il y a {a} h":"{a} h ago", "monte en {a}":"moves up to {a}", ": nouveau record, {a}":": new record, {a}", "a relevé un défi de la semaine":"completed a weekly challenge", "Palmarès Rush de {a} publié":"Rush honours for {a} published", "a rejoint {a}":"joined {a}", "Rien de neuf cette semaine.":"Nothing new this week.", "+ emoji :":"+ emoji:", "Chambrer {a}":"Tease {a}",
   "Chambrage envoyé 😏":"Tease sent 😏", "Réponse envoyée ↩️":"Reply sent ↩️", "Ce joueur ne reçoit pas de chambrage.":"This player doesn't receive teasing.",
   "Déjà fait pour ce duel.":"Already done for this duel.", "Envoi impossible pour le moment.":"Can't send right now.",
   "Chambrages":"Teasing", "Aucun chambrage ces 7 derniers jours.":"No teasing in the last 7 days.", "Reçus":"On",
@@ -31690,8 +31691,11 @@ document.addEventListener("focusin", ()=>{ try{ aidePlacer(); }catch(e){} }); do
    montées / records des joueurs suivis, palmarès publié, chambrages reçus, nouveau joueur dans une de mes ligues (serveur :
    tactizo_nouvelles, rush/sql/nouvelles). 7 jours, 20 au plus ; pastille = non lues depuis la dernière ouverture (gardé sur l'appareil).
    Chaque ligne ouvre sa page : fiche du joueur (Rush), Palmarès › Records Rush onglet Mois, le duel chambré, la ligue.
-   Résultats, actions à faire et défis reçus restent sur l'Accueil. Lecture en échec → pas de cloche. */
-const CLO={ d:null, lu:0, charge:false, fiche:null, ficheAt:0 };
+   Résultats, actions à faire et défis reçus restent sur l'Accueil. Lecture en échec → pas de cloche.
+   ⟦CLOCHE-APRES-RESULTAT⟧ 29/12 (Hervé : « les notifications sur la cloche doivent apparaître quand le joueur a découvert ses résultats, sinon
+   il ne voit pas toutes les informations ») : un résultat Rush Réel à découvrir (serveur : attente > 0) → aucune pastille, la fenêtre propose de
+   voir le résultat et RIEN n'est marqué lu ; résultat découvert → cloche relue 10 s après (jamais pendant le 3-2-1), tout arrive en « non lu ». */
+const CLO={ d:null, attente:0, lu:0, charge:false, fiche:null, ficheAt:0 };
 function cloCle(){ return "tactizo-cloche-vu:"+(AUTH && AUTH.id || ""); }
 function cloVu(){ try{ return +localStorage.getItem(cloCle()) || 0; }catch(e){ return 0; } }
 function cloNonLues(){ const v=cloVu(); return (CLO.d||[]).filter(x=>Date.parse(x.at||"")>v).length; }
@@ -31699,7 +31703,7 @@ async function cloCharger(force){
   if(CLO.charge || !AUTH || (!force && Date.now()-CLO.lu<300000)) return;
   CLO.charge=true; CLO.lu=Date.now();
   let r=null; try{ const x=await db.rpc("tactizo_nouvelles",{ p_lang:lang==="en"?"en":"fr" }); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
-  CLO.charge=false; CLO.d=(r && r.ok===true && Array.isArray(r.liste)) ? r.liste.slice(0,20) : null; cloBadge();
+  CLO.charge=false; CLO.d=(r && r.ok===true && Array.isArray(r.liste)) ? r.liste.slice(0,20) : null; CLO.attente=(CLO.d && +r.attente>0) ? +r.attente : 0; if(CLO.attente) CLO.d=[]; cloBadge();
 }
 function cloBadge(){
   const b=document.getElementById("cloche"); if(!b) return;
@@ -31742,6 +31746,8 @@ function cloLigneTxt(x){
   return "";
 }
 function cloOuvrir(){
+  if(CLO.attente){ infoModal("🔔", t("Nouvelles"), `<div id="cloAttente" style="line-height:1.45">${esc(t("🎁 Découvre d'abord ton résultat Rush : tes nouvelles t'attendent juste après."))}</div>
+    <button type="button" class="btn" id="cloVoirResultat" style="margin-top:16px" onclick="closeCardInfo();nvOuvrirMode('reel',true)">${esc(t("Voir mon résultat"))}</button>`, true); return; }
   const L=(CLO.d||[]).filter(x=>cloLigneTxt(x)), v=cloVu();
   try{ localStorage.setItem(cloCle(), String(Date.now())); }catch(e){}
   infoModal("🔔", t("Nouvelles"), L.length ? `<div id="cloListe">${L.map((x,i)=>`<div class="clo-l" role="button" tabindex="0" data-type="${esc(x.type)}" onclick="cloAller(${i})" style="display:flex;gap:8px;align-items:flex-start;padding:9px 2px;border-top:${i?"1px solid rgba(255,255,255,.07)":"0"};cursor:pointer${Date.parse(x.at||"")>v?";font-weight:600":""}">
