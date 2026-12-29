@@ -3151,7 +3151,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.154";
+const APP_VERSION = "v8.557.155";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -32693,22 +32693,29 @@ aideEtape=function(){
     return { cle:"inv:"+b.id, cible:"#"+CSS.escape(b.id), txt:"👆 "+(T==="defi" ? t("On te défie ! Touche ici, choisis qui va gagner et ta mise.") : t("Touche ici pour commencer : choisis un match, puis fais ton pari."))+" "+t("Argent fictif, jamais du vrai.") }; }
   return invAideOrigine.apply(this, arguments);
 };
-// 9. Notifications : proposées après le premier pari, quand elles servent (« Préviens-moi du résultat »), plus à l'inscription.
+// 9. Notifications : à l'inscription, puis une seule autre fois après le premier pari si le joueur a répondu « Plus tard ».
+async function invEcranLibre(d){ for(let i=0;i<60;i++){ await new Promise(r=>setTimeout(r, i ? 1500 : d)); if(!AUTH) return false;
+  if(!["cardModal","invVoile","invFeuille","majEcran"].some(x=>document.getElementById(x)) && ["accueil","rush","game","home"].indexOf(S.view)>=0) return true; } return false; }
+function invPushFenetre(titre, txt, bouton){ infoModal("🔔", titre, `<div class="mini muted" style="text-align:center;line-height:1.55">${txt}</div>
+    <button class="btn" id="invPush" style="margin-top:16px" onclick="closeCardInfo();grantPushPermission()">${bouton}</button><button class="btn ghost" id="invPushTard" style="margin-top:8px" onclick="closeCardInfo()">${t("Plus tard")}</button>`, true); }
 const invPushOrigine=maybeShowPushPrompt;
 maybeShowPushPrompt=async function(q){
+  // ⟦NOTIF-INSCRIPTION⟧ 29/12 (Hervé : « le plus tôt possible, avant même le premier pari ») : dès l'arrivée du nouveau joueur, écran libre.
   if(q==="signup"){ INV.neuf=true; if(!capNatif()) return; const P=pushPlugin(); if(!P) return;
-    try{ const s=await P.checkPermissions(); if(s && s.receive==="granted") registerPushDevice(); }catch(e){} return; }
-  if(q==="connexion" && INV.neuf) return;   // première session : après le premier pari
+    try{ const s=await P.checkPermissions(); if(s && s.receive==="granted"){ registerPushDevice(); return; } if(!s || s.receive==="denied" || localStorage.getItem("pl_pushprompt_signup")) return; }catch(e){ return; }
+    if(!(await invEcranLibre(1500))) return;   // jamais libre : la connexion suivante ou le premier pari la proposeront
+    try{ localStorage.setItem("pl_pushprompt_signup","1"); }catch(e){}
+    invPushFenetre(t("Ne rate rien !"), t("Sois prévenu quand ton match commence et dès que ton résultat est là."), t("Activer les notifications")); return; }
+  if(q==="connexion" && INV.neuf) return;   // première session : déjà demandé à l'inscription
   return invPushOrigine.apply(this, arguments);
 };
 let invPariVu=false;
 async function invApresPari(){
   if(invPariVu || !capNatif()) return; const P=pushPlugin(); if(!P) return; invPariVu=true;
-  try{ if(["signup","firstleague","connexion","pari"].some(k=>!!localStorage.getItem("pl_pushprompt_"+k))) return; const s=await P.checkPermissions(); if(!s || s.receive==="granted" || s.receive==="denied") return; }catch(e){ return; }
-  for(let i=0;i<60;i++){ await new Promise(r=>setTimeout(r, i ? 1500 : 3000)); if(!document.getElementById("cardModal") && ["accueil","rush","game","home"].indexOf(S.view)>=0) break; if(i===59) return; }
+  try{ if(["firstleague","connexion","pari"].some(k=>!!localStorage.getItem("pl_pushprompt_"+k))) return; const s=await P.checkPermissions(); if(!s || s.receive==="granted" || s.receive==="denied") return; }catch(e){ return; }
+  if(!(await invEcranLibre(3000))) return;
   try{ localStorage.setItem("pl_pushprompt_pari","1"); }catch(e){}
-  infoModal("🔔", t("C'est joué !"), `<div class="mini muted" style="text-align:center;line-height:1.55">${t("Tu veux savoir dès que le match est fini ?")}</div>
-    <button class="btn" id="invPush" style="margin-top:16px" onclick="closeCardInfo();grantPushPermission()">${t("Préviens-moi du résultat")}</button><button class="btn ghost" style="margin-top:8px" onclick="closeCardInfo()">${t("Plus tard")}</button>`, true);
+  invPushFenetre(t("C'est joué !"), t("Tu veux savoir dès que le match est fini ?"), t("Préviens-moi du résultat"));
 }
 // 10. Note sur le Store (build 14+) : après une 3ᵉ victoire découverte, de retour sur l'Accueil, au plus une fois tous les 120 jours.
 function invAvisCle(){ return "tactizo-avis:"+(AUTH&&AUTH.id||""); }
@@ -32767,7 +32774,7 @@ const INV_EN={ "Mise à jour de Tactizo…":"Updating Tactizo…", "Quelques sec
   "commence aujourd'hui":"starts today", "commence demain":"starts tomorrow", "commence dans {n} jours":"starts in {n} days", "finit aujourd'hui":"ends today", "finit demain":"ends tomorrow", "Un Challenge entre amis":"A Challenge with friends", "Crée un challenge entre amis":"Create a challenge with friends", "finit dans {n} jours":"ends in {n} days",
   "{a} te défie":"{a} challenges you", "Terminé · voir le podium":"Over · see the podium", "Derniers résultats en attente":"Waiting for the last results", "Joue ton premier duel":"Play your first duel", "Jouer":"Play", "Voir":"View", "{a} sur {b}":"{a} of {b}", "Le championnat commence quand tout le monde est là":"The championship starts once everyone is in",
   "Ton premier duel":"Your first duel", "Choisis un match et tente ta chance":"Pick a match and try your luck", "Relever le défi":"Take the challenge", "On te défie ! Touche ici, choisis qui va gagner et ta mise.":"You've been challenged! Tap here, pick who will win and your stake.", "Touche ici pour commencer : choisis un match, puis fais ton pari.":"Tap here to start: pick a real match, then place your bet.", "Tout se joue avec de l'argent fictif, jamais du vrai.":"It's all play money, never real money.",
-  "C'est joué !":"You're in!", "Tu veux savoir dès que le match est fini ?":"Want to know as soon as the match is over?", "Préviens-moi du résultat":"Notify me of the result", "Plus tard":"Later", "Tu participes à {a} 🏆":"You're in {a} 🏆"
+  "C'est joué !":"You're in!", "Tu veux savoir dès que le match est fini ?":"Want to know as soon as the match is over?", "Préviens-moi du résultat":"Notify me of the result", "Ne rate rien !":"Don't miss a thing!", "Sois prévenu quand ton match commence et dès que ton résultat est là.":"Get notified when your match starts and as soon as your result is in.", "Plus tard":"Later", "Tu participes à {a} 🏆":"You're in {a} 🏆"
 };
 Object.keys(INV_EN).forEach(k=>{ if(EN[k]==null) EN[k]=INV_EN[k]; });
 /* ⟦INVITATION-UNIQUE⟧ fin */
