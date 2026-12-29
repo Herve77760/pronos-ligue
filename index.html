@@ -3151,7 +3151,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.153";
+const APP_VERSION = "v8.557.154";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -12591,7 +12591,11 @@ async function logout(){ if(!await confirmTxt("👋",t("Se déconnecter"),t("Se 
   // connectant ensuite sur le même appareil hériterait de son identité d'achat.
   try{ const P=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.Purchases; if(P) await P.logOut(); }catch(e){}
   try{ await db.auth.signOut(); }catch(e){} AUTH=null; myLeagues=[]; nvViderCaches();   // ⟦CACHE-COMPTE⟧
-  S={view:"auth",leagueId:null,myId:null,code:null,recap:false,dispDay:0,nav:[]}; L=null; render(); }
+  S={view:"auth",leagueId:null,myId:null,code:null,recap:false,dispDay:0,nav:[]}; L=null; render();
+  /* ⟦DECONNEXION-A-ZERO⟧ 29/12 (Hervé, reconnecté après Douglas : la cloche montrait les nouvelles de Douglas) — cloche, chambrages, code de
+     parrainage, stats… gardés en mémoire passaient au compte suivant. La page est rechargée : rien ne reste. Session encore là (pas de réseau,
+     la déconnexion n'a pas abouti) → pas de rechargement, sinon le joueur se retrouverait reconnecté. */
+  try{ const g=await db.auth.getSession(); if(!(g && g.data && g.data.session)) location.reload(); }catch(e){} }
 
 /* ============ MES LIGUES ============ */
 async function loadMyLeagues(){
@@ -31695,14 +31699,17 @@ document.addEventListener("focusin", ()=>{ try{ aidePlacer(); }catch(e){} }); do
    ⟦CLOCHE-APRES-RESULTAT⟧ 29/12 (Hervé : « les notifications sur la cloche doivent apparaître quand le joueur a découvert ses résultats, sinon
    il ne voit pas toutes les informations ») : un résultat Rush Réel à découvrir (serveur : attente > 0) → aucune pastille, la fenêtre propose de
    voir le résultat et RIEN n'est marqué lu ; résultat découvert → cloche relue 10 s après (jamais pendant le 3-2-1), tout arrive en « non lu ». */
-const CLO={ d:null, attente:0, lu:0, charge:false, fiche:null, ficheAt:0 };
+const CLO={ uid:null, d:null, attente:0, lu:0, charge:false, fiche:null, ficheAt:0 };
+function cloCompte(){ const u=(AUTH && AUTH.id) || null; if(u!==CLO.uid) Object.assign(CLO,{ uid:u, d:null, attente:0, lu:0, charge:false, liste:[], fiche:null }); return u; }   // ⟦DECONNEXION-A-ZERO⟧ autre compte → cloche vidée et relue
 function cloCle(){ return "tactizo-cloche-vu:"+(AUTH && AUTH.id || ""); }
 function cloVu(){ try{ return +localStorage.getItem(cloCle()) || 0; }catch(e){ return 0; } }
 function cloNonLues(){ const v=cloVu(); return (CLO.d||[]).filter(x=>Date.parse(x.at||"")>v).length; }
 async function cloCharger(force){
+  const u=cloCompte();
   if(CLO.charge || !AUTH || (!force && Date.now()-CLO.lu<300000)) return;
   CLO.charge=true; CLO.lu=Date.now();
   let r=null; try{ const x=await db.rpc("tactizo_nouvelles",{ p_lang:lang==="en"?"en":"fr" }); r=(x && !x.error) ? x.data : null; }catch(e){ r=null; }
+  if(cloCompte()!==u) return;   // réponse du compte d'avant : ignorée
   CLO.charge=false; CLO.d=(r && r.ok===true && Array.isArray(r.liste)) ? r.liste.slice(0,20) : null; CLO.attente=(CLO.d && +r.attente>0) ? +r.attente : 0; if(CLO.attente) CLO.d=[]; cloBadge();
 }
 function cloBadge(){
@@ -31712,6 +31719,7 @@ function cloBadge(){
   b.setAttribute("aria-label", n ? t("Nouvelles : {a} non lue(s)",{a:n}) : t("Nouvelles"));
 }
 function cloMaj(){
+  cloCompte();
   const ok=!!(AUTH && typeof v2Ok==="function" && v2Ok()) && Array.isArray(CLO.d);
   let b=document.getElementById("cloche");
   if(AUTH && typeof v2Ok==="function" && v2Ok()) cloCharger(false);
@@ -31746,6 +31754,7 @@ function cloLigneTxt(x){
   return "";
 }
 function cloOuvrir(){
+  cloCompte();
   if(CLO.attente){ infoModal("🔔", t("Nouvelles"), `<div id="cloAttente" style="line-height:1.45">${esc(t("🎁 Découvre d'abord ton résultat Rush : tes nouvelles t'attendent juste après."))}</div>
     <button type="button" class="btn" id="cloVoirResultat" style="margin-top:16px" onclick="closeCardInfo();nvOuvrirMode('reel',true)">${esc(t("Voir mon résultat"))}</button>`, true); return; }
   const L=(CLO.d||[]).filter(x=>cloLigneTxt(x)), v=cloVu();
