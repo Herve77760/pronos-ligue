@@ -3151,7 +3151,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.167";
+const APP_VERSION = "v8.557.168";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -25278,19 +25278,19 @@ function sprRecRef(k, f){
     ko=isNaN(kd) ? "" : kd.toLocaleDateString(lang==="en" ? "en-GB" : "fr-FR", { day:"numeric", month:"long", year:"numeric", timeZone:"Europe/Paris" });
   const c=sprNum(f.cote), cote=lang==="en" ? c.toFixed(2) : c.toFixed(2).replace(".",",");
   const nomB=x=>x && typeof CARDS!=="undefined" && CARDS[x] ? CARDS[x].e+" "+t(CARDS[x].n) : "", b=nomB(f.bonus);
-  if(k==="gain" && Object.prototype.hasOwnProperty.call(f,"sg")) return sprRecGain(f, L, { dom, ext, sel, prono, comp, ko, cote, nomB });   // ⟦GAIN-CALCUL⟧
+  if(Object.prototype.hasOwnProperty.call(f,"sg")) return sprRecGain(k==="gain" ? f : Object.assign({}, f, { gain:null, cbn:null }), L, { dom, ext, sel, prono, comp, ko, cote, nomB });   // ⟦GAIN-CALCUL⟧
   return L(`<b>${esc(dom)} – ${esc(ext)}</b>`)+L(`<span class="muted">${esc([comp, ko].filter(Boolean).join(" · "))}</span>`)
     +L(`${esc(sprL("Prono : ","Pick: "))}<b>${esc(prono)}</b> · ${esc(euro(sprNum(f.mise)))} @ ${esc(cote)} ✓`)
     +(b ? L(esc(sprL("Bonus : ","Boost: ")+b)) : "")+(f.sf===true ? L("🏁 "+esc(sprL("Super finale","Super final"))) : "")
     +(f.gain!=null ? L(`${esc(sprL("Gain du duel : ","Duel winnings: "))}<b class="${sprNum(f.gain)>=0 ? "green" : "red"}">${esc(euroSigned(sprNum(f.gain)))}</b>`) : "");
 }
 /* ⟦GAIN-CALCUL⟧ 30/12 (Hervé : « on doit voir et comprendre le gain ») : pari de départ, puis l'issue et la cote qui ont VRAIMENT payé (🎁 adverse,
-   2ᵉ choix 🧈), puis le calcul, écrit seulement s'il retombe au centime sur le gain enregistré. Un bonus sans effet sur ce gain n'est pas cité. */
+   2ᵉ choix 🧈), puis le calcul (« Plus grosse cote » : sans gain ni calcul, ⟦COTE-PAYEE⟧), écrit seulement s'il retombe au centime sur le gain enregistré. Un bonus sans effet sur ce gain n'est pas cité. */
 function sprRecGain(f, L, o){
   const nom=x=>x==="1" ? o.dom : (x==="2" ? o.ext : sprL("Match nul","Draw")), dec=x=>{ const c=sprNum(x).toFixed(2); return lang==="en" ? c : c.replace(".",","); };
   const m=sprNum(f.mise), g=sprNum(f.gain), cg=sprNum(f.cg), inv=f.adv==="cadeau" && (o.sel==="1" || o.sel==="2"), joue=inv ? (o.sel==="1" ? "2" : "1") : o.sel;
   const F=[]; if(f.bonus==="double") F.push([2," × 2 🐗"]); if(f.bonus==="tout") F.push([3," × 3 🔥"]); if(f.adv==="face") F.push([.5," ÷ 2 🤛"]);
-  const exact=!f.cbn && !!f.sg && cg>1 && Math.abs(g-m*(cg-1)*F.reduce((x,y)=>x*y[0],1))<=.021, sw=!f.cbn && !exact && (f.bonus==="miroir" || f.adv==="miroir");
+  const exact=f.gain!=null && !f.cbn && !!f.sg && cg>1 && Math.abs(g-m*(cg-1)*F.reduce((x,y)=>x*y[0],1))<=.021, sw=f.gain!=null && !f.cbn && !exact && (f.bonus==="miroir" || f.adv==="miroir");
   const base=`${euro(m)} × ${dec(cg)} − ${euro(m)} ${sprL("misés","staked")}`;
   return L(`<b>${esc(o.dom)} – ${esc(o.ext)}</b>`)+L(`<span class="muted">${esc([o.comp, o.ko].filter(Boolean).join(" · "))}</span>`)
     +L(`${esc(sprL("Prono : ","Pick: "))}<b>${esc(o.prono)}</b> · ${esc(euro(m))} @ ${esc(o.cote)}${f.sg && f.sg===o.sel && !inv ? " ✓" : ""}`)
@@ -25300,7 +25300,7 @@ function sprRecGain(f, L, o){
     +(sw ? L(esc(sprL("🔃 Switch : résultat échangé avec l'adversaire","🔃 Switch: result swapped with the opponent"))) : "")
     +(f.cbn ? L(esc(sprL(`🔗 Combiné de ${sprNum(f.cbn)} matchs @ ${dec(f.cbc)} : part de ce match`,`🔗 ${sprNum(f.cbn)}-match accumulator @ ${dec(f.cbc)}: share for this match`))) : "")
     +(f.sf===true ? L("🏁 "+esc(sprL("Super finale","Super final"))) : "")
-    +L(`${esc(sprL("Gain du duel : ","Duel winnings: "))}<b class="${g>=0 ? "green" : "red"}">${esc(euroSigned(g))}</b>`)
+    +(f.gain!=null ? L(`${esc(sprL("Gain du duel : ","Duel winnings: "))}<b class="${g>=0 ? "green" : "red"}">${esc(euroSigned(g))}</b>`) : "")
     +(exact ? L(`<span class="muted" data-gain-calcul="1">= ${esc(F.length ? "("+base+")"+F.map(x=>x[1]).join("") : base)}</span>`) : "");
 }
 function sprRecSections(R, mode){
