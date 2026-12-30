@@ -3151,7 +3151,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.159";
+const APP_VERSION = "v8.557.160";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -29684,9 +29684,10 @@ function nvOuvrirAccueilRush(cible){
   RT.ouvrirApres=o; openRush();
   if(deja && S.view==="rush") requestAnimationFrame(()=>rushEnvoyerOuvrir(o));
 }
-function nvOuvrirSuivis(onglet){
+function nvOuvrirSuivis(onglet, joueur){
   if(!nvRushOk()) return;
   const o={ ecran:"amis" }; if(onglet==="saison" || onglet==="semaine") o.onglet=onglet;   // 12/12 (Hervé) : « X descend en D7 » → onglet Saison
+  if(o.onglet && typeof joueur==="string" && joueur) o.joueur=joueur;   // ⟦FAIT-FICHE⟧ 30/12 (Hervé) : « Felouch peut monter en D5 » → SA fiche
   const deja=!!document.getElementById("rushTestCadre") && !RT.chargement;
   RT.ouvrirApres=o; openRush();
   if(deja && S.view==="rush") requestAnimationFrame(()=>rushEnvoyerOuvrir(o));
@@ -29945,8 +29946,8 @@ function nvLigneSuivisNeuf(d){
   const r=d.rival;
   if(r && typeof r==="object" && typeof r.pseudo==="string" && r.pseudo && r.passe_recent===true && (+r.points||0)>(+r.moi_points||0))
     return nvRlLigne("nvBlocSuivis", "⚔️ "+t("{a} te passe devant",{a:esc(r.pseudo)}), nvPts(+r.points||0)+" / "+nvPts(+r.moi_points||0), "nvOuvrirSuivis('semaine')", "chaud", 'data-sv="fil"');
-  const fait=(Array.isArray(d.faits) ? d.faits.map(nvSvFait).filter(Boolean)[0] : "") || "";
-  return fait ? nvRlLigne("nvBlocSuivis", "👥 "+fait, "", "nvOuvrirSuivis('saison')", "", 'data-sv="fil"') : "";   // 12/12 : montée / descente / titre = la saison
+  const f=(Array.isArray(d.faits) ? d.faits : []).find(x=>nvSvFait(x)), fait=f ? nvSvFait(f) : "";
+  return fait ? nvRlLigne("nvBlocSuivis", "👥 "+fait, "", "nvOuvrirSuivis('saison', this.dataset.joueur)", "", `data-sv="fil" data-joueur="${esc(String(f.pseudo||""))}"`) : "";   // 12/12 : montée / descente / titre = la saison
 }
 function nvLigneDefierSuivi(d){
   if(!NV.dd.actif || !d || d.verrou===true || !(+d.suivis>0)) return "";
@@ -30153,7 +30154,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "9801a1140b26157f4f408af2a26f8a68b70d6218dff28ab86b65486d13295060";
+const RUSH_PAQUET_V2_SHA = "f331f7b336b2b77315cb1970f333fbb8ce68b34532a22f8976dd2f5924b0aa39";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -30369,7 +30370,7 @@ rushEnvoyerOuvrir = function(ecran){
     return; }
   if(ecran.ecran==="amis"){   // ⟦ACCUEIL-SUIVIS⟧ 02/11 : page « Mes suivis » (un paquet d'avant l'ignore : Accueil Rush)
     const og=(ecran.onglet==="saison" || ecran.onglet==="semaine" || ecran.onglet==="challenge") ? ecran.onglet : null;   // 12/12 : onglet voulu
-    try{ if(RT.fenetre) RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"ouvrir", v:1, ecran:"amis", ...(og ? { onglet:og } : {}), ...(og==="challenge" && uuidOk(ecran.challenge) ? { challenge:ecran.challenge } : {}) }, "*"); }catch(e){}
+    try{ if(RT.fenetre) RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"ouvrir", v:1, ecran:"amis", ...(og ? { onglet:og } : {}), ...(og==="challenge" && uuidOk(ecran.challenge) ? { challenge:ecran.challenge } : {}), ...(og && typeof ecran.joueur==="string" && ecran.joueur && ecran.joueur.length<=60 ? { joueur:ecran.joueur } : {}) }, "*"); }catch(e){}   // joueur : ⟦FAIT-FICHE⟧ 30/12
     return; }
   if(ecran.ecran!=="mode" || (ecran.mode!=="reel" && ecran.mode!=="fictif")) return;   // liste blanche
   try{ if(RT.fenetre) RT.fenetre.postMessage({ canal:RUSH_TEST_CANAL, type:"ouvrir", v:1, ecran:"mode", mode:ecran.mode, decouvrir:ecran.decouvrir===true, ...(ecran.duel ? { duel:ecran.duel } : {}), ...(ecran.choisir===true ? { choisir:true } : {}) }, "*"); }catch(e){}   // origine opaque : "*" ; ⟦ACCUEIL-CHOISIR⟧
@@ -31355,7 +31356,7 @@ function aideQuitterSimu(){ AIDE.simu=false; AIDE.simuEtat=null; AIDE.simuInfo=n
       { canal, type:"aide", v:1, on, vus, tuto, bx } (pl_aide_v1.vusRush / tutoRush) et retient chaque étape vue (« aide_vu »).
    2. Simulation (lien ?aide=simulation, puis « Découvrir Rush ») : le pont Rush répond depuis un FAUX serveur EN MÉMOIRE (afr*),
       rien n'est envoyé ni enregistré ; bandeau 🧪 : cas de figure, « ⏩ Matchs joués », « 🌙 Lendemain », « Quitter ». */
-const AIDE_RCLE=/^r([1-9]|1[0-9]|2[0-3])[a-c]?$/;   /* 22/12 N13 : + r23 (face à face, fiche joueur) */   /* ⟦AIDE-COMPLEMENTS⟧ 20/12 : r17…r22 */
+const AIDE_RCLE=/^r[1-9][0-9]?[a-c]?$/;   /* ⟦AIDE-CHALLENGE-VU⟧ 30/12 (Hervé : « s'affiche à chaque fois ») : r24 à r28 étaient refusées, donc jamais retenues ; toute clé rN acceptée */   /* 22/12 N13 : + r23 (face à face, fiche joueur) */   /* ⟦AIDE-COMPLEMENTS⟧ 20/12 : r17…r22 */
 function aideRushEnvoyer(force){
   if(!aideOk() || !RT.fenetre || S.view!=="rush") return;
   const st=aideLire(), b=document.getElementById("aideMaestro"), h=document.getElementById("rushHote");
