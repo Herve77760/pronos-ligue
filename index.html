@@ -3151,7 +3151,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.160";
+const APP_VERSION = "v8.557.161";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -12088,7 +12088,7 @@ async function maybeShowPushPrompt(trigger){
   const decision=pushPromptDecision(alreadySeen, state && state.receive);
   if(decision==="skip") return;
   if(decision==="register"){ registerPushDevice(); return; }
-  try{ localStorage.setItem(seenKey,"1"); }catch(e){}
+  try{ localStorage.setItem(seenKey,String(Date.now())); }catch(e){}   // 30/12 : la DATE (⟦NOTIF-RAPPEL⟧), « 1 » avant
   pushPromptModal(decision==="settings");
 }
 /* ⟦PUSH-CONNEXION⟧ 07/12 (Hervé) — 3ᵉ occasion : la CONNEXION (compte existant sur ce téléphone, joueur Rush seulement…).
@@ -12099,7 +12099,7 @@ const PUSH_CONNEXION_VUES=["accueil","home","leagues","rush","profil","stats","p
 function pushConnexionDejaVu(){ try{ return ["signup","firstleague","connexion","pari"].some(k=>!!localStorage.getItem("pl_pushprompt_"+k)); }catch(e){ return true; } }
 function pushPromptConnexion(){
   if(pushConnexionLance || !capNatif() || !pushPlugin()) return; pushConnexionLance=true;
-  if(pushConnexionDejaVu()) return;
+  if(pushConnexionDejaVu()){ if(typeof pushRappel==="function") pushRappel().catch(()=>{}); return; }   // ⟦NOTIF-RAPPEL⟧ 30/12
   let essais=0;
   const tenter=()=>{
     essais++;
@@ -30344,7 +30344,7 @@ function v2Accueil(){
   const afaire = tout.length ? `<div class="v2-afaire" id="v2AFaire"><div class="v2-t">${t("À TOI DE JOUER")}${acts.length>1 ? " · "+acts.length : ""}</div>${tout.join("")}</div>` : "";
   const rush = !nvRushOk() || inv.some(x=>x.id==="invDuel") ? "" : v2BlocRush(r);
   const ligues = nouveau ? nvInvitLigues() : v2BlocLigues();
-  return `<div class="a2-wrap a2-wrap-tight nv-acc" id="nvAccueil" data-v2="1">${hero}${regAccueilHTML()}${chbAccueilHTML()}${afaire}${invTutoHTML(r)}${rush}${ligues}${invBoutonHTML()}</div>`;
+  return `<div class="a2-wrap a2-wrap-tight nv-acc" id="nvAccueil" data-v2="1">${hero}${regAccueilHTML()}${chbAccueilHTML()}${afaire}${invTutoHTML(r)}${appiHTML(r)}${rush}${ligues}${invBoutonHTML()}</div>`;
 }
 // Contrat avec le paquet Rush : ouvrir DIRECTEMENT le QG d'un mode (decouvrir : lancer tout de suite la découverte du résultat).
 function nvOuvrirMode(mode, decouvrir, duel, choisir){
@@ -32729,19 +32729,48 @@ maybeShowPushPrompt=async function(q){
   if(q==="signup"){ INV.neuf=true; if(!capNatif()) return; const P=pushPlugin(); if(!P) return;
     try{ const s=await P.checkPermissions(); if(s && s.receive==="granted"){ registerPushDevice(); return; } if(!s || s.receive==="denied" || localStorage.getItem("pl_pushprompt_signup")) return; }catch(e){ return; }
     if(!(await invEcranLibre(1500))) return;   // jamais libre : la connexion suivante ou le premier pari la proposeront
-    try{ localStorage.setItem("pl_pushprompt_signup","1"); }catch(e){}
+    try{ localStorage.setItem("pl_pushprompt_signup",String(Date.now())); }catch(e){}
     invPushFenetre(t("Ne rate rien !"), t("Sois prévenu quand ton match commence et dès que ton résultat est là."), t("Activer les notifications")); return; }
   if(q==="connexion" && INV.neuf) return;   // première session : déjà demandé à l'inscription
+  try{ if(q==="firstleague" && localStorage.getItem("pl_pushprompt_rappel")) return; }catch(e){}   // déjà demandé deux fois
   return invPushOrigine.apply(this, arguments);
 };
 let invPariVu=false;
 async function invApresPari(){
   if(invPariVu || !capNatif()) return; const P=pushPlugin(); if(!P) return; invPariVu=true;
-  try{ if(["firstleague","connexion","pari"].some(k=>!!localStorage.getItem("pl_pushprompt_"+k))) return; const s=await P.checkPermissions(); if(!s || s.receive==="granted" || s.receive==="denied") return; }catch(e){ return; }
+  try{ if(["firstleague","connexion","pari","rappel"].some(k=>!!localStorage.getItem("pl_pushprompt_"+k))) return; const s=await P.checkPermissions(); if(!s || s.receive==="granted" || s.receive==="denied") return; }catch(e){ return; }
   if(!(await invEcranLibre(3000))) return;
-  try{ localStorage.setItem("pl_pushprompt_pari","1"); }catch(e){}
+  try{ localStorage.setItem("pl_pushprompt_pari",String(Date.now())); }catch(e){}
   invPushFenetre(t("C'est joué !"), t("Tu veux savoir dès que le match est fini ?"), t("Préviens-moi du résultat"));
 }
+// ⟦NOTIF-RAPPEL⟧ 30/12 (Hervé, d'après Paul) : fenêtre fermée une fois → une SECONDE et dernière demande, 3 jours plus tard, à l'ouverture
+// de l'appli, Accueil libre. Jamais après un refus au téléphone (« denied »), ni si deux fenêtres ont déjà été montrées ici.
+const PUSH_RAPPEL_MS=3*86400000;
+async function pushRappel(){
+  if(!capNatif() || INV.neuf || !AUTH || !AUTH.name) return; const P=pushPlugin(); if(!P) return;
+  let vues, le; try{ vues=["signup","firstleague","connexion","pari","rappel"].filter(k=>!!localStorage.getItem("pl_pushprompt_"+k)); if(vues.length!==1 || vues[0]==="rappel") return; le=+localStorage.getItem("pl_pushprompt_"+vues[0])||0; }catch(e){ return; }
+  if(le<1e12) le=Date.parse(AUTH.createdAt||"")||0;   // fenêtre vue avant le 30/12 : pas de date gardée → celle du compte
+  if(Date.now()-le<PUSH_RAPPEL_MS) return;
+  try{ const s=await P.checkPermissions(); if(!s || !/^prompt/.test(String(s.receive))) return; }catch(e){ return; }
+  if(!(await invEcranLibre(4000)) || S.view!=="accueil") return;   // pas libre : à la prochaine ouverture
+  try{ localStorage.setItem("pl_pushprompt_rappel",String(Date.now())); }catch(e){ return; }
+  invPushFenetre(t("Ne rate rien !"), t("Sois prévenu quand ton match commence et dès que ton résultat est là."), t("Activer les notifications"));
+}
+// ⟦INSTALLER-APPLI⟧ 30/12 (Hervé, d'après Eloy) : le site n'envoie jamais de notification → sur téléphone, une ligne vers le Store.
+// Jamais dans l'appli, sur ordinateur, chez un joueur qui a déjà l'appli (device_tokens actif), ni le 1er jour avant son 1er duel ; × → 30 jours de silence.
+const APPI={ lu:null, a:null };
+function appiStore(){ const u=navigator.userAgent||""; return capNatif() || estNatif() ? null : /iPhone|iPod/.test(u) ? STORE_URL_IOS : /Android/.test(u) ? STORE_URL_ANDROID : null; }
+function appiFermee(){ try{ return Date.now()-(+localStorage.getItem("pl_appi_ferme")||0) < 30*86400000; }catch(e){ return true; } }
+async function appiCharger(){
+  if(!AUTH || !AUTH.id || APPI.lu===AUTH.id) return; const id=APPI.lu=AUTH.id; APPI.a=null;
+  try{ const l=await q(db.from("device_tokens").select("id").eq("user_id",id).eq("active",true).limit(1)); if(APPI.lu!==id) return; APPI.a=(l||[]).length>0; if(!APPI.a && S.view==="accueil") render(); }catch(e){}   // lecture ratée : pas de ligne
+}
+function appiHTML(r){
+  const u=AUTH && AUTH.name ? appiStore() : null; if(!u || appiFermee() || (invJour1() && !(r && r.commence))) return "";
+  setTimeout(appiCharger, 0); if(APPI.lu!==AUTH.id || APPI.a!==false) return "";
+  return `<div class="appi" id="appiLigne"><a class="v2-nav" id="appiLien" href="${u}" target="_blank" rel="noopener"><div>📲 ${t("Installe l'appli")}<span class="v2-s">${t("Pour être prévenu de tes résultats. Garde le même compte.")}</span></div><span class="v2-ch" aria-hidden="true">›</span></a><button type="button" class="inv-x" id="appiX" aria-label="${esc(t("Fermer"))}" onclick="appiFermer()">✕</button></div>`;
+}
+function appiFermer(){ try{ localStorage.setItem("pl_appi_ferme", String(Date.now())); }catch(e){} const x=document.getElementById("appiLigne"); if(x) x.remove(); }
 // 10. Note sur le Store (build 14+) : après une 3ᵉ victoire découverte, de retour sur l'Accueil, au plus une fois tous les 120 jours.
 function invAvisCle(){ return "tactizo-avis:"+(AUTH&&AUTH.id||""); }
 function invVictoire(){ try{ const o=JSON.parse(localStorage.getItem(invAvisCle())||"{}"); o.g=(+o.g||0)+1; localStorage.setItem(invAvisCle(), JSON.stringify(o)); INV.avis=true; }catch(e){} }
@@ -32786,9 +32815,10 @@ setTimeout(()=>{ invDepuisPlay().catch(()=>{}); }, 0);
   ".inv-w{display:flex;align-items:stretch;gap:6px;margin-top:8px} .inv-l{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:11px;min-height:62px;padding:10px 12px;border:1px solid rgba(251,146,60,.5);border-radius:14px;background:rgba(251,146,60,.14);color:var(--a2-ink,#f4ecd8);font:inherit;text-align:left;cursor:pointer}",
   ".inv-l .g{flex:0 0 auto;font-size:26px} .inv-l .tx{flex:1 1 auto;min-width:0} .inv-l .tx>b{display:block;font-size:15.5px;overflow-wrap:anywhere} .inv-l .tx>span{display:block;font-size:13px;margin-top:2px;opacity:.9;overflow-wrap:anywhere} .inv-l .r{color:#ecd382}",
   ".inv-l .pl{flex:0 0 auto;background:#fb923c;color:#241a04;font-weight:800;font-size:13.5px;border-radius:99px;padding:8px 13px} .inv-l .pl.d{background:none;border:1px solid rgba(251,146,60,.7);color:#fdba74}",
+  ".appi{display:flex;align-items:stretch;gap:6px;margin-top:12px} .appi .v2-nav{margin-top:0;text-decoration:none;flex:1 1 auto;min-width:0;width:auto} .appi .inv-x{border-radius:12px}",
   ".inv-x{flex:0 0 44px;border:1px solid var(--a2-border,#2c3448);border-radius:14px;background:none;color:var(--a2-muted,#a9b0c4);font-size:16px;cursor:pointer}"
 ].join("\n"); document.head.appendChild(st); })();
-const INV_EN={ "Mise à jour de Tactizo…":"Updating Tactizo…", "Quelques secondes, et c'est prêt.":"Just a few seconds.", "Une nouvelle version est disponible":"A new version is available", "Mets Tactizo à jour pour continuer à jouer.":"Update Tactizo to keep playing.", "ou avec ton e-mail":"or with your email", "Viens jouer avec moi sur Tactizo ⚽ ! {a}":"Come and play with me on Tactizo ⚽! {a}",
+const INV_EN={ "Installe l'appli":"Get the app", "Pour être prévenu de tes résultats. Garde le même compte.":"Get notified of your results. Keep the same account.", "Mise à jour de Tactizo…":"Updating Tactizo…", "Quelques secondes, et c'est prêt.":"Just a few seconds.", "Une nouvelle version est disponible":"A new version is available", "Mets Tactizo à jour pour continuer à jouer.":"Update Tactizo to keep playing.", "ou avec ton e-mail":"or with your email", "Viens jouer avec moi sur Tactizo ⚽ ! {a}":"Come and play with me on Tactizo ⚽! {a}",
   "Un ami":"A friend", "{a} t'invite au challenge":"{a} invites you to the challenge", "{a} t'invite dans la ligue":"{a} invites you to the league", "{a} te défie sur":"{a} challenges you on", "{a} t'invite à jouer à":"{a} invites you to play",
   "Ce challenge est terminé, mais tu peux jouer.":"This challenge is over, but you can play.", "Ce défi est terminé, mais tu peux jouer.":"This challenge is over, but you can play.", "Cette ligue est complète, mais tu peux jouer.":"This league is full, but you can play.", "Cette ligue a déjà commencé, mais tu peux jouer.":"This league has already started, but you can play.",
   "Marque le plus de points d'ici le {a}.":"Score the most points by {a}.", "Un championnat entre amis : chaque journée, tu affrontes l'un d'eux.":"A championship between friends: each matchday, you face one of them.", "Fais ton pari : le meilleur des deux gagne.":"Place your bet: the better of the two wins.", "Parie sur de vrais matchs, sans argent réel.":"Bet on real matches, with no real money.",
