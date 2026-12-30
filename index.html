@@ -3151,7 +3151,7 @@
 // Version de l'app — SOURCE UNIQUE. Elle était écrite en dur dans le pied de page HTML *et* dans le
 // JS qui le réécrit : deux endroits à penser à chaque livraison, donc deux endroits à oublier.
 // Ne changer QUE cette ligne. (Le HTML statique n'a pas de version : le JS le remplit au démarrage.)
-const APP_VERSION = "v8.557.169";
+const APP_VERSION = "v8.557.170";
 /* 29/10/2026 (Hervé) — MISES À JOUR À CHAUD (natif, build 11+) : signaler TOUT DE SUITE au module @capgo/capacitor-updater
    que ce paquet a démarré. Sans cet appel dans les 15 s (appReadyTimeout), le module considère le paquet comme cassé et
    revient au précédent (ou à celui de la build). Volontairement ici, en tête du script : une erreur de syntaxe n'importe où
@@ -14056,6 +14056,8 @@ window.addEventListener("message", e=>{
     if(k.length<=100 && typeof v==="string"){ propre[k]=v; taille+=k.length+v.length; } }
   if(taille>2e6) return;
   /* 21/10 (P1 « Rush 100 % serveur ») : plus rien n'est rangé localement — le serveur seul fait foi */
+  // ⟦COMBINE-ANTI-SPOILER⟧ 30/12 : seule exception, « matchs déjà vus d'un combiné en vie » (nombre par combiné), pour l'Accueil et la prochaine ouverture
+  if(propre.tz_comb_vu && propre.tz_comb_vu.length<20000){ try{ localStorage.setItem("pl_comb_vu", propre.tz_comb_vu); }catch(x){} }
 });
 document.addEventListener("keydown", e=>{ if(RT.ouvert && e.key==="Escape") rushTestFermer(); });
 
@@ -14182,6 +14184,7 @@ async function rushChargerCadre(){
   if(S.view!=="rush"){ RT.chargement=false; return; }
   let etat={};
   /* 21/10 (P1 « Rush 100 % serveur ») : l'état de démonstration rangé sous RUSH_TEST_CLE n'est plus jamais relu — il reste en place, ignoré */
+  try{ const cv=localStorage.getItem("pl_comb_vu"); if(cv) etat.tz_comb_vu=cv; }catch(x){}   // ⟦COMBINE-ANTI-SPOILER⟧
   const init=JSON.stringify({ etat, lang:(lang==="en"?"en":"fr"), profil, contexte:"onglet" }).replace(/</g,"\\u003c");
   const page=html.replace(RUSH_TEST_MARQUE, ()=>init);
   const f=document.createElement("iframe");
@@ -29521,7 +29524,7 @@ function nvRushMode(mode){
       const cle=x=>x.combine && x.combine.id ? "c"+x.combine.id : "e"+x.id, C=[...new Set(LO.map(cle))].slice(0,3); LO=LO.filter(x=>C.includes(cle(x))); }
     o.lives=LO.filter(x=>x && x.id && x.rencontre && (x.etat==="verrouille" || now>=(Date.parse(x.rencontre.heure_limite || x.rencontre.coup_envoi_prevu || "")||Infinity)))
       .map(x=>{ const rr=x.rencontre; return { id:String(x.id), rencontre:String(rushEq(rr, rr.domicile)||"")+"–"+String(rushEq(rr, rr.exterieur)||""), rid:rr.id?String(rr.id):null,
-        sport:rr.sport||"foot", ko:Date.parse(rr.coup_envoi_prevu||"")||null, duelLive:o.duelLive===true,
+        sport:rr.sport||"foot", ko:Date.parse(rr.coup_envoi_prevu||"")||null, duelLive:o.duelLive===true, sel:x.sel||null, sel2:x.bonus==="chance" && x.sel2 ? x.sel2 : null,
         adversaire:typeof x.adversaire==="string" && x.adversaire ? x.adversaire : null, comb:nvComb(x) }; });   // ⟦ACCUEIL-CONTEXTUEL⟧ 11/12 : vrai duel seulement
     // ⟦ACCUEIL-CONTEXTUEL⟧ 11/12 (Hervé) : paris posés, match pas commencé (« ⏳ PSG – OM ce soir 21:00 »), 3 au plus
     o.avants=LO.filter(x=>x && x.id && x.rencontre && x.etat==="engage" && now<(Date.parse(x.rencontre.heure_limite || x.rencontre.coup_envoi_prevu || "")||0))
@@ -29545,6 +29548,7 @@ function nvRushMode(mode){
 }
 /* ⟦RUSH-COMBINE⟧ 19/12 (Hervé : « une info pour qu'on sache que ces matchs sont joués en combiné ») : 🔗 devant chaque match du
    combiné + une ligne « 🔗 Combiné ×N » au-dessus du 1er (engagements_ouverts[].combine, rush_combine_info). */
+function nvCombVu(id){ try{ return +(JSON.parse(localStorage.getItem("pl_comb_vu")||"{}")||{})[id]||0; }catch(e){ return 0; } }
 function nvComb(x){ const c=x && x.combine; if(!(c && typeof c==="object" && c.id)) return null;
   // 19/12 (Hervé) : un match terminé du combiné, résultat pas encore découvert → sa ligne « 🎁 à découvrir » dans le groupe (rien d'autre n'est dit)
   const dec=(Array.isArray(c.jambes)?c.jambes:[]).filter(j=>j && j.statut==="a_decouvrir").map(j=>String(j.domicile||"?")+"–"+String(j.exterieur||"?"));
@@ -29554,17 +29558,19 @@ function nvComb(x){ const c=x && x.combine; if(!(c && typeof c==="object" && c.i
   const bon=!!(moi && moi.statut==="bon"), attend=bon && att ? { nom:String(att.domicile||"?"), ko:Date.parse(att.coup_envoi_prevu||"")||null } : null;
   // ⟦COMBINE-CADRE⟧ 27/12 : tous ses matchs (annulés et retirés exclus), dans l'ordre des coups d'envoi
   const L=J.filter(j=>j && j.statut!=="annule" && j.statut!=="retire").map(j=>({ nom:String(rushEq(j, j.domicile)||"?")+" – "+String(rushEq(j, j.exterieur)||"?"),
-    rid:j.rencontre ? String(j.rencontre) : null, sport:j.sport||"foot", ko:Date.parse(j.coup_envoi_prevu||"")||null, statut:j.statut||"a_jouer",
+    rid:j.rencontre ? String(j.rencontre) : null, sel:j.sel||null, sport:j.sport||"foot", ko:Date.parse(j.coup_envoi_prevu||"")||null, statut:j.statut||"a_jouer",
     score:j.score && j.score.hs!=null && j.score.as!=null ? j.score.hs+"-"+j.score.as : null })).sort((a,b)=>(a.ko||0)-(b.ko||0));
+  // ⟦COMBINE-ANTI-SPOILER⟧ 30/12 (Hervé) : match terminé d'un combiné v3 en vie, pas encore vu (« va voir ! » dans Rush) → 🎁 à découvrir, ni ✅ ni score
+  if(+c.version===3 && c.etat==="en_cours" && !c.masque && !L.some(j=>j.statut==="rate")) L.filter(j=>j.statut==="bon").slice(nvCombVu(c.id)).forEach(j=>{ j.statut="a_decouvrir"; j.score=null; });
   return { id:String(c.id), n:L.length||Math.max(2, Math.floor(+c.n)||2), dec, bon, attend, L }; }
 /* ⟦COMBINE-CADRE⟧ 27/12 (maquette maquettes/accueil-combine validée par Hervé) — Accueil : UN cadre violet par combiné, une ligne par match (⏳ heure,
    🔴 score en direct, ✅ prono passé, 🎁 terminé pas encore découvert) ; toucher le cadre ouvre la page du combiné. */
 function nvCombCadre(x, i){
   const c=x.comb, now=Date.now(), L=c.L.length ? c.L : [{ nom:x.rencontre, rid:x.rid, ko:x.ko, sport:x.sport, statut:"a_jouer" }];
-  const li=L.map(j=>{ const live=j.statut==="a_jouer" && j.ko && now>=j.ko;
-    const g=j.statut==="bon" ? "✅" : j.statut==="rate" ? "❌" : j.statut==="a_decouvrir" ? "🎁" : live ? "🔴" : "⏳";
+  const li=L.map(j=>{ const live=j.statut==="a_jouer" && j.ko && now>=j.ko, passe=live && nvRushPasse({ rid:j.rid, sel:j.sel, duelLive:x.duelLive===true });
+    const g=j.statut==="bon" ? "✅" : j.statut==="rate" ? "❌" : j.statut==="a_decouvrir" ? "🎁" : live ? (passe?"🟢":"🔴") : "⏳";
     const q=j.statut==="bon" || j.statut==="rate" ? (j.score||"") : j.statut==="a_decouvrir" ? t("à découvrir") : live ? nvRushDirect({ rid:j.rid, ko:j.ko, sport:j.sport, duelLive:x.duelLive===true }) : (j.ko ? v2HeureCourte(j.ko) : "");
-    return `<span class="nv-cb-l${live?" live":""}" data-statut="${live?"direct":esc(j.statut)}"><span class="nv-cb-g">${g}</span><span class="nv-cb-n">${esc(j.nom)}</span><span class="nv-cb-q" data-rid="${esc(j.rid||"")}">${esc(q)}</span></span>`; }).join("");
+    return `<span class="nv-cb-l${live?" live":""}${passe?" passe":""}" data-statut="${live?"direct":esc(j.statut)}"><span class="nv-cb-g">${g}</span><span class="nv-cb-n">${esc(j.nom)}</span><span class="nv-cb-q" data-rid="${esc(j.rid||"")}">${esc(q)}</span></span>`; }).join("");
   return `<button type="button" class="nv-cb" id="v2RushCombine${i||""}" data-combine="${esc(c.id)}" onclick="${c.dec.length ? "nvOuvrirMode('reel',true)" : `nvOuvrirMode('reel',false,'${esc(x.id)}')`}"><span class="nv-cb-t"><span>🔗 ${t("Combiné ×{a}",{a:c.n})}</span><span aria-hidden="true">›</span></span>${li}</button>`; }
 /* ⟦OUVERTS-REPLIES⟧ 27/12 (capture d'Hervé : « deux duels et un combiné donc … tes 3 duels ») : duels Réel EN COURS, un combiné v3 (contre les
    bookmakers) = UN duel, comme les places du serveur et comme ouvertsS du paquet Rush (serveur.js) ; combiné réglé → plus rien en cours. */
@@ -29620,6 +29626,13 @@ function nvRushDirect(o){
   const sp=/^basket/.test(o.sport) ? "basket" : (/^tennis/.test(o.sport) ? "tennis" : "foot");
   const m = fini ? t("Terminé") : (sp==="basket" && e!=null ? t("≈ {m} min",{m:e}) : String(minuteJeuEstimee(e, sp, false)).replace(/\s*\([^)]*\)\s*$/, ""));
   return (+sc.hs)+"-"+(+sc.as)+" "+m;
+}
+/* ⟦ACCUEIL-PASSE⟧ 30/12 (capture d'Hervé : Manchester United gagne 2-0, son prono passe, mais tout est rouge) — bloc Rush de l'Accueil : vert quand
+   MON prono passe au score du moment (même règle que les ligues et la page Duels, 22/12) ; sans score connu : rouge « en cours » comme avant. */
+function nvRushPasse(o){
+  const x=o && o.duelLive && o.sel ? (NV.direct[o.rid]||{}).r : null, sc=x && x.ok===true && x.droit===true && x.actif===true ? x.score : null;
+  if(!sc || sc.hs==null || sc.as==null || !Number.isFinite(+sc.hs) || !Number.isFinite(+sc.as)) return false;
+  return directPasse(+sc.hs,+sc.as,String(o.sel)) || (o.sel2 ? directPasse(+sc.hs,+sc.as,String(o.sel2)) : false);
 }
 /* ⟦ACCUEIL-RUSH-UNIFIE⟧ 02/11 (Hervé) — Accueil « vitrine » : mes suivis DANS le bloc Rush, bloc Rush d'abord quand c'est lui
    qui attend, phrase de l'image tirée de mes suivis quand rien n'attend. */
@@ -30174,7 +30187,7 @@ try{ const V2EN={ "dem.":"tom.", "Jours d'affilée":"Days in a row", "Explicatio
    tactizo.com/rush/p/<empreinte>.html, utilisé seulement si son SHA-256 est EXACTEMENT celui écrit ici (l'appli est signée : même
    garantie que l'empreinte de l'Edge). L'accès à Rush reste contrôlé comme avant (jeton rushtest_ouvrir_onglet). Échec → paquet
    habituel. Les autres comptes ne passent jamais ici. Retour arrière : vider RUSH_PAQUET_V2_SHA. */
-const RUSH_PAQUET_V2_SHA = "be01b0f7489bc2b5593f3b3bc725121e726525067cbb4cbda3cad014728f63de";
+const RUSH_PAQUET_V2_SHA = "455626dadf9b0e993750037e400a4d2a341a96f82378507c5b3d9c549912a8ae";
 const rushPaquetChargerV1 = rushPaquetCharger;
 rushPaquetCharger = async function(jeton){
   if(v2Ok() && /^[0-9a-f]{64}$/.test(RUSH_PAQUET_V2_SHA) && window.crypto && crypto.subtle){
@@ -30259,7 +30272,7 @@ nvVueAccueil = function(){ return v2Ok() ? v2Accueil() : nvVueAccueilV1.apply(th
   ".v2-od .a2-res-match{margin:0 8px 8px}",
   ".nv-cb{display:block;width:100%;box-sizing:border-box;margin:8px 0 0;padding:9px 11px;border:1.5px solid rgba(156,127,224,.8);border-radius:12px;background:rgba(156,127,224,.10);color:var(--a2-ink);font:inherit;font-size:13.5px;text-align:left;cursor:pointer}",
   ".nv-cb-t{display:flex;justify-content:space-between;padding-bottom:6px;margin-bottom:3px;border-bottom:1px solid rgba(156,127,224,.35);color:#b9a3f0;font-weight:800}",
-  ".nv-cb-l{display:flex;align-items:baseline;gap:7px;padding:4px 0} .nv-cb-g{flex:none} .nv-cb-n{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere} .nv-cb-q{flex:none;font-size:12px;color:var(--a2-muted);white-space:nowrap} .nv-cb-l.live .nv-cb-q{color:var(--a2-red);font-weight:700} .nv-cb-l[data-statut=bon] .nv-cb-q{color:#3ecf8e;font-weight:800}",
+  ".nv-cb-l{display:flex;align-items:baseline;gap:7px;padding:4px 0} .nv-cb-g{flex:none} .nv-cb-n{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere} .nv-cb-q{flex:none;font-size:12px;color:var(--a2-muted);white-space:nowrap} .nv-cb-l.live .nv-cb-q{color:var(--a2-red);font-weight:700} .nv-cb-l[data-statut=bon] .nv-cb-q{color:#3ecf8e;font-weight:800} .nv-cb-l.live.passe .nv-cb-q,.nv-act.live.passe .nv-q{color:#3ecf8e} .nv-act.live.passe .nv-pt{background:#3ecf8e}",
   "#nvBlocRush.v2 .nv-act{margin:8px 0 0;padding:9px 11px;border:1px solid var(--a2-border);border-radius:12px;background:rgba(255,255,255,.03)} #nvBlocRush.v2 .nv-act .nv-t{font-weight:600;color:var(--a2-ink)}"
 ].join("\n"); document.head.appendChild(st); })();
 function v2Nav(id, onclick, html, sous, cls){ return `<button type="button" class="v2-nav${cls?" "+cls:""}" id="${id}" onclick="${onclick}"><div>${html}${sous?`<span class="v2-s">${sous}</span>`:""}</div><span class="v2-ch" aria-hidden="true">›</span></button>`; }
@@ -30278,7 +30291,7 @@ function v2BlocRush(r){
   let h=v2Nav("v2RushReel", "nvOuvrirMode('reel',false)", `⚡ ${t("Rush Réel")} · <b>${esc(s[0]||"")}</b>`, esc(sous), "v2-entree");
   // ⟦COMBINE-CADRE⟧ 27/12 : duels simples = une ligne chacun ; combiné = un seul cadre, à la place de son 1er match affiché
   const cvus=new Set(), cadre=x=>{ if(cvus.has(x.comb.id)) return ""; cvus.add(x.comb.id); return nvCombCadre(x, cvus.size-1); };
-  h+=(r.lives||[]).map((x,i)=>x.comb ? cadre(x) : `<button type="button" class="nv-act live" id="v2RushLive${i}" onclick="nvOuvrirMode('reel',false${x.id?`,'${esc(x.id)}'`:""})"><span class="nv-pt"></span><span class="nv-t">${esc(x.rencontre||t("Duel en cours"))}${x.adversaire?`<span class="nv-adv"> · ${t("contre {a}",{a:esc(x.adversaire)})} 😏</span>`:""}</span><span class="nv-q" data-rid="${esc(x.rid||"")}">${esc(nvRushDirect(x))}</span></button>`).join("");
+  h+=(r.lives||[]).map((x,i)=>x.comb ? cadre(x) : `<button type="button" class="nv-act live${nvRushPasse(x)?" passe":""}" id="v2RushLive${i}" onclick="nvOuvrirMode('reel',false${x.id?`,'${esc(x.id)}'`:""})"><span class="nv-pt"></span><span class="nv-t">${esc(x.rencontre||t("Duel en cours"))}${x.adversaire?`<span class="nv-adv"> · ${t("contre {a}",{a:esc(x.adversaire)})} 😏</span>`:""}</span><span class="nv-q" data-rid="${esc(x.rid||"")}">${esc(nvRushDirect(x))}</span></button>`).join("");
   h+=(r.avants||[]).map((x,i)=>x.comb ? cadre(x) : `<button type="button" class="nv-act avant" id="v2RushAvant${i}" onclick="nvOuvrirMode('reel',false,'${esc(x.id)}')"><span class="nv-t">⏳ ${esc(x.rencontre)}</span><span class="nv-q">${x.ko?esc(nvHeure(x.ko)):""}</span></button>`).join("");
   const sv=nvLigneSuivisNeuf(NV.suivis.d), df=nvLigneDefi().replace('onclick="badgesOuvrir()"', `onclick="nvOuvrirAccueilRush('defis')"`);   // 18/12 (Hervé) : défi → onglet Défis de Rush
   const cc=nvLigneCreerCh(); if(df || sv || cc) h+=`<div class="nv-rl">${df}${sv}${cc}</div>`;
